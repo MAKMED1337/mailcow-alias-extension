@@ -14,6 +14,7 @@ import { useEffect, useState } from "react"
 import { useStorage } from "@plasmohq/storage/hook"
 import { fetchAliases } from "~mailcow"
 import type { Settings } from "~settings"
+import { extensionStorage } from "~storage"
 import { ThemeProvider } from "~theme"
 
 const DOMAIN_REGEX =
@@ -43,11 +44,11 @@ const useStyles = createStyles((theme) => ({
 export default function IndexOptions() {
   const { classes } = useStyles()
   const [settings, updateSettings] = useStorage<Settings | "loading">(
-    "settings",
+    { key: "settings", instance: extensionStorage },
     "loading"
   )
   const [initialSetup, setInitialSetup] = useStorage<boolean>(
-    "initialSetup",
+    { key: "initialSetup", instance: extensionStorage },
     false
   )
   const [loading, setLoading] = useState(false)

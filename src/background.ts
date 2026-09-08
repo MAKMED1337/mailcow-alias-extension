@@ -1,17 +1,15 @@
-import { Storage } from "@plasmohq/storage"
 import { MailcowSessionError, generateAlias } from "~mailcow"
 import type { Settings } from "~settings"
-
-const storage = new Storage()
+import { extensionStorage } from "~storage"
 
 chrome.runtime.onInstalled.addListener(async (details) => {
   if (details.reason !== "install") return
 
-  await storage.set("settings", {
+  await extensionStorage.set("settings", {
     host: "",
     aliasDomain: null
   } satisfies Settings)
-  await storage.set("initialSetup", true)
+  await extensionStorage.set("initialSetup", true)
   chrome.runtime.openOptionsPage()
 })
 
@@ -24,7 +22,7 @@ chrome.contextMenus.create({
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== "generateAlias") return
 
-  const settings = await storage.get<Settings>("settings")
+  const settings = await extensionStorage.get<Settings>("settings")
   if (!settings?.host || !settings.aliasDomain) {
     chrome.runtime.openOptionsPage()
     return

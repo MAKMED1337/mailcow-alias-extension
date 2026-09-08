@@ -6,6 +6,7 @@ import { AliasTable } from "~Components/AliasTable"
 import { type MailcowAlias, MailcowSessionError, fetchAliases } from "~mailcow"
 import { ThemeProvider } from "~theme"
 import type { Settings } from "~settings"
+import { extensionStorage } from "~storage"
 
 export default function IndexPopup() {
   const [aliases, setAliases] = useState<MailcowAlias[]>([])
@@ -13,7 +14,10 @@ export default function IndexPopup() {
   const [error, setError] = useState<Error>()
 
   // initialize as loading and then set to the actual value
-  const [settings] = useStorage<Settings | "loading">("settings", "loading")
+  const [settings] = useStorage<Settings | "loading">(
+    { key: "settings", instance: extensionStorage },
+    "loading"
+  )
 
   const host = settings !== "loading" ? settings?.host : undefined
 

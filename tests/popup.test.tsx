@@ -23,6 +23,7 @@ let mockSettings: { host?: string }
 jest.mock("@plasmohq/storage/hook", () => ({
   useStorage: () => [mockSettings]
 }))
+jest.mock("~storage", () => ({ extensionStorage: {} }))
 jest.mock("~theme", () => ({
   ThemeProvider: ({ children }: PropsWithChildren) => children
 }))
