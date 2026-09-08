@@ -21,6 +21,8 @@ import { Storage } from "@plasmohq/storage"
 import { ThemeProvider } from "~theme"
 import { type Settings, fetchDomains, generateEmail } from "~utils"
 
+const EMAIL_REGEX = /^[\w.-]+@([\w-]+\.)+[\w-]{2,63}$/
+
 const useStyles = createStyles((theme) => ({
   item: {
     "& + &": {
@@ -210,9 +212,7 @@ export default function IndexOptions() {
             <TextInput
               value={forwardAddress}
               onChange={(event) => {
-                event.currentTarget.value.match(
-                  /^[\w-\.]+@([\w-]+\.)+[\w-]{2,6}$/g
-                )
+                EMAIL_REGEX.test(event.currentTarget.value)
                   ? updateSettings({
                       ...(settings as Settings),
                       forwardAddress: event.currentTarget.value
@@ -221,7 +221,7 @@ export default function IndexOptions() {
               }}
               error={
                 forwardAddress === "" ||
-                forwardAddress.match(/^[\w-\.]+@([\w-]+\.)+[\w-]{2,6}$/g)
+                EMAIL_REGEX.test(forwardAddress)
                   ? null
                   : "Invalid Email Address"
               }
