@@ -9,7 +9,7 @@ import {
 import { notifications } from "@mantine/notifications"
 import type { PropsWithChildren } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { act } from "react-dom/test-utils"
+import { Simulate, act } from "react-dom/test-utils"
 
 import {
   type MailcowAlias,
@@ -111,6 +111,15 @@ describe("user alias popup", () => {
     )!
   }
 
+  async function enterDescription(note: string) {
+    const input = container.querySelector("input")!
+    await act(async () => {
+      input.value = note
+      Simulate.change(input)
+    })
+    return input
+  }
+
   it("lists aliases with only a host configured and deletes by address", async () => {
     mockSettings = { host }
     await render()
@@ -130,17 +139,28 @@ describe("user alias popup", () => {
     )
   })
 
-  it("creates a permanent alias for the current website and copies it", async () => {
+  it.each([
+    ["", "shop.example.org"],
+    ["   ", "shop.example.org"],
+    ["  Shopping  ", "shop.example.org - Shopping"]
+  ])("creates an alias with description %p", async (note, description) => {
+    jest.mocked(generateAlias).mockResolvedValueOnce({
+      ...createdAlias,
+      description
+    })
     await render()
+    const input = await enterDescription(note)
     await act(async () => generateButton().click())
 
     expect(generateAlias).toHaveBeenCalledWith(host, {
       domain: "example.com",
-      description: "shop.example.org",
+      description,
       permanent: true
     })
     expect(container.textContent).toContain(createdAlias.address)
+    expect(container.textContent).toContain(description)
     expect(container.textContent).toContain(alias.address)
+    expect(input.value).toBe("")
     expect(mockWriteText).toHaveBeenCalledWith(createdAlias.address)
     expect(notifications.show).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -174,9 +194,11 @@ describe("user alias popup", () => {
     async (error) => {
       jest.mocked(generateAlias).mockRejectedValueOnce(error)
       await render()
+      const input = await enterDescription("Shopping")
       await act(async () => generateButton().click())
 
       expect(container.textContent).not.toContain(createdAlias.address)
+      expect(input.value).toBe("Shopping")
       expect(mockWriteText).not.toHaveBeenCalled()
       expect(notifications.show).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -197,9 +219,11 @@ describe("user alias popup", () => {
   it("keeps the created alias available when clipboard access fails", async () => {
     mockWriteText.mockRejectedValueOnce(new Error("Clipboard unavailable"))
     await render()
+    const input = await enterDescription("Shopping")
     await act(async () => generateButton().click())
 
     expect(container.textContent).toContain(createdAlias.address)
+    expect(input.value).toBe("")
     expect(generateAlias).toHaveBeenCalledTimes(1)
     expect(notifications.show).toHaveBeenCalledWith(
       expect.objectContaining({

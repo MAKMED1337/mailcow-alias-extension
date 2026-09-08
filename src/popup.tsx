@@ -1,4 +1,11 @@
-import { Alert, Button, Group, Skeleton, Text } from "@mantine/core"
+import {
+  Alert,
+  Button,
+  Group,
+  Skeleton,
+  Text,
+  TextInput
+} from "@mantine/core"
 import { notifications } from "@mantine/notifications"
 import { useEffect, useRef, useState } from "react"
 import { AlertCircle } from "tabler-icons-react"
@@ -19,6 +26,7 @@ export default function IndexPopup() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<Error>()
   const [siteHostname, setSiteHostname] = useState<string>()
+  const [note, setNote] = useState("")
   const [generating, setGenerating] = useState(false)
   const currentHost = useRef<string>()
 
@@ -79,14 +87,18 @@ export default function IndexPopup() {
   async function createAlias() {
     if (!host || !aliasDomain || !siteHostname || generating) return
     setGenerating(true)
+    const trimmedNote = note.trim()
     try {
       const alias = await generateAlias(host, {
         domain: aliasDomain,
-        description: siteHostname,
+        description: trimmedNote
+          ? `${siteHostname} - ${trimmedNote}`
+          : siteHostname,
         permanent: true
       })
       if (currentHost.current !== host) return
       setAliases((aliases) => [alias, ...aliases])
+      setNote("")
 
       try {
         await navigator.clipboard.writeText(alias.address)
@@ -136,10 +148,16 @@ export default function IndexPopup() {
           </Alert>
         ) : host ? (
           <>
-            <Group position="apart" p="sm">
+            <Group position="apart" align="end" p="sm">
               <Text size="sm" color="dimmed">
                 {siteHostname ?? "Website unavailable"}
               </Text>
+              <TextInput
+                label="Optional description"
+                value={note}
+                onChange={(event) => setNote(event.currentTarget.value)}
+                disabled={generating}
+              />
               <Button
                 disabled={
                   generating || loading || !siteHostname || !aliasDomain
