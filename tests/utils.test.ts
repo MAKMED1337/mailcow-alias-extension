@@ -11,7 +11,7 @@ import {
 } from "~utils"
 
 describe("util tests", () => {
-  const settings: Settings = {
+  const settings: Required<Settings> = {
     host: process.env.TEST_MAILCOW_HOST!,
     apiKey: process.env.TEST_APIKEY!,
     forwardAddress: process.env.TEST_FORWARD_ADDRESS!,
