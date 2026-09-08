@@ -15,11 +15,15 @@ import {
   type MailcowAlias,
   MailcowSessionError,
   deleteAlias,
-  fetchAliases
+  fetchAliases,
+  generateAlias
 } from "~mailcow"
 import IndexPopup from "~popup"
+import type { Settings } from "~settings"
 
-let mockSettings: { host?: string }
+let mockSettings: Partial<Settings>
+let mockSiteUrl: string | undefined
+const mockWriteText = jest.fn<(text: string) => Promise<void>>()
 jest.mock("@plasmohq/storage/hook", () => ({
   useStorage: () => [mockSettings]
 }))
@@ -30,7 +34,8 @@ jest.mock("~theme", () => ({
 jest.mock("~mailcow", () => ({
   ...jest.requireActual<typeof import("~mailcow")>("~mailcow"),
   fetchAliases: jest.fn(),
-  deleteAlias: jest.fn()
+  deleteAlias: jest.fn(),
+  generateAlias: jest.fn()
 }))
 
 const host = "https://mail.example.com"
@@ -42,6 +47,7 @@ const alias: MailcowAlias = {
   permanent: "1",
   created: new Date(2026, 8, 8, 3)
 }
+const createdAlias = { ...alias, address: "new.words@example.com" }
 
 describe("user alias popup", () => {
   let container: HTMLDivElement
@@ -56,9 +62,22 @@ describe("user alias popup", () => {
         disconnect() {}
       }
     })
-    mockSettings = { host }
+    mockSettings = { host, aliasDomain: "example.com" }
+    mockSiteUrl = "https://shop.example.org/products?item=1"
+    Object.assign(chrome.tabs, {
+      query: jest.fn(
+        (
+          _query: chrome.tabs.QueryInfo,
+          callback: (tabs: chrome.tabs.Tab[]) => void
+        ) => callback([{ url: mockSiteUrl } as chrome.tabs.Tab])
+      )
+    })
+    Object.assign(navigator, { clipboard: { writeText: mockWriteText } })
+    mockWriteText.mockReset().mockResolvedValue(undefined)
+    jest.mocked(chrome.tabs.create).mockClear()
     jest.mocked(fetchAliases).mockReset().mockResolvedValue([alias])
     jest.mocked(deleteAlias).mockReset().mockResolvedValue(true)
+    jest.mocked(generateAlias).mockReset().mockResolvedValue(createdAlias)
     jest.spyOn(notifications, "show").mockImplementation(() => {})
     container = document.createElement("div")
     document.body.appendChild(container)
@@ -71,6 +90,7 @@ describe("user alias popup", () => {
     jest.restoreAllMocks()
     Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT")
     Reflect.deleteProperty(globalThis, "ResizeObserver")
+    Reflect.deleteProperty(navigator, "clipboard")
   })
 
   async function render() {
@@ -85,13 +105,21 @@ describe("user alias popup", () => {
     await act(async () => button.click())
   }
 
+  function generateButton() {
+    return Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent === "Generate Alias"
+    )!
+  }
+
   it("lists aliases with only a host configured and deletes by address", async () => {
+    mockSettings = { host }
     await render()
 
     expect(fetchAliases).toHaveBeenCalledWith(host)
     expect(container.textContent).toContain(alias.address)
     expect(container.textContent).toContain(alias.goto)
     expect(container.querySelector('[aria-label="Disable"]')).toBeNull()
+    expect(generateButton().disabled).toBe(true)
 
     await clickDelete()
 
@@ -100,6 +128,110 @@ describe("user alias popup", () => {
     expect(container.textContent).toContain(
       "No aliases found for this mailbox."
     )
+  })
+
+  it("creates a permanent alias for the current website and copies it", async () => {
+    await render()
+    await act(async () => generateButton().click())
+
+    expect(generateAlias).toHaveBeenCalledWith(host, {
+      domain: "example.com",
+      description: "shop.example.org",
+      permanent: true
+    })
+    expect(container.textContent).toContain(createdAlias.address)
+    expect(container.textContent).toContain(alias.address)
+    expect(mockWriteText).toHaveBeenCalledWith(createdAlias.address)
+    expect(notifications.show).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Alias created and copied",
+        color: "green"
+      })
+    )
+    expect(generateButton().disabled).toBe(false)
+  })
+
+  it.each([
+    undefined,
+    "about:blank",
+    "chrome://extensions/",
+    "file:///tmp/page.html"
+  ])(
+    "disables creation when the current tab is not a website: %p",
+    async (url) => {
+      mockSiteUrl = url
+      await render()
+      expect(generateButton().disabled).toBe(true)
+      await act(async () => generateButton().click())
+
+      expect(generateAlias).not.toHaveBeenCalled()
+      expect(container.textContent).toContain(alias.address)
+    }
+  )
+
+  it.each([new Error("Request failed"), new MailcowSessionError()])(
+    "allows retry after alias creation fails: %p",
+    async (error) => {
+      jest.mocked(generateAlias).mockRejectedValueOnce(error)
+      await render()
+      await act(async () => generateButton().click())
+
+      expect(container.textContent).not.toContain(createdAlias.address)
+      expect(mockWriteText).not.toHaveBeenCalled()
+      expect(notifications.show).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Could not create alias",
+          message: error.message
+        })
+      )
+      if (error instanceof MailcowSessionError)
+        expect(chrome.tabs.create).toHaveBeenCalledWith({ url: host })
+      else expect(chrome.tabs.create).not.toHaveBeenCalled()
+
+      expect(generateButton().disabled).toBe(false)
+      await act(async () => generateButton().click())
+      expect(container.textContent).toContain(createdAlias.address)
+    }
+  )
+
+  it("keeps the created alias available when clipboard access fails", async () => {
+    mockWriteText.mockRejectedValueOnce(new Error("Clipboard unavailable"))
+    await render()
+    await act(async () => generateButton().click())
+
+    expect(container.textContent).toContain(createdAlias.address)
+    expect(generateAlias).toHaveBeenCalledTimes(1)
+    expect(notifications.show).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Alias created, but copying failed",
+        color: "yellow"
+      })
+    )
+    expect(generateButton().disabled).toBe(false)
+  })
+
+  it("prevents duplicate submissions and ignores creation results after switching hosts", async () => {
+    let resolveCreation: (alias: MailcowAlias) => void
+    jest.mocked(generateAlias).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveCreation = resolve
+      })
+    )
+    await render()
+    await act(async () => generateButton().click())
+    expect(generateButton().disabled).toBe(true)
+    await act(async () => generateButton().click())
+    expect(generateAlias).toHaveBeenCalledTimes(1)
+
+    mockSettings = { ...mockSettings, host: "https://other.example.com" }
+    jest.mocked(fetchAliases).mockResolvedValueOnce([])
+    await render()
+    await act(async () => resolveCreation(createdAlias))
+
+    expect(container.textContent).not.toContain(createdAlias.address)
+    expect(mockWriteText).not.toHaveBeenCalled()
+    expect(notifications.show).not.toHaveBeenCalled()
+    expect(generateButton().disabled).toBe(false)
   })
 
   it("opens setup when there is no host", async () => {

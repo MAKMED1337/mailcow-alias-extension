@@ -1,9 +1,15 @@
-import { Alert, Skeleton } from "@mantine/core"
-import { useEffect, useState } from "react"
+import { Alert, Button, Group, Skeleton, Text } from "@mantine/core"
+import { notifications } from "@mantine/notifications"
+import { useEffect, useRef, useState } from "react"
 import { AlertCircle } from "tabler-icons-react"
 import { useStorage } from "@plasmohq/storage/hook"
 import { AliasTable } from "~Components/AliasTable"
-import { type MailcowAlias, MailcowSessionError, fetchAliases } from "~mailcow"
+import {
+  type MailcowAlias,
+  MailcowSessionError,
+  fetchAliases,
+  generateAlias
+} from "~mailcow"
 import { ThemeProvider } from "~theme"
 import type { Settings } from "~settings"
 import { extensionStorage } from "~storage"
@@ -12,6 +18,9 @@ export default function IndexPopup() {
   const [aliases, setAliases] = useState<MailcowAlias[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<Error>()
+  const [siteHostname, setSiteHostname] = useState<string>()
+  const [generating, setGenerating] = useState(false)
+  const currentHost = useRef<string>()
 
   // initialize as loading and then set to the actual value
   const [settings] = useStorage<Settings | "loading">(
@@ -20,8 +29,24 @@ export default function IndexPopup() {
   )
 
   const host = settings !== "loading" ? settings?.host : undefined
+  const aliasDomain = settings !== "loading" ? settings?.aliasDomain : undefined
 
   useEffect(() => {
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      if (chrome.runtime.lastError) return
+      try {
+        const site = new URL(tabs[0]?.url ?? "")
+        if (site.protocol === "https:" || site.protocol === "http:")
+          setSiteHostname(site.hostname)
+      } catch {
+        setSiteHostname(undefined)
+      }
+    })
+  }, [])
+
+  useEffect(() => {
+    currentHost.current = host
+    setGenerating(false)
     setAliases([])
     setError(undefined)
     if (!host) {
@@ -47,8 +72,50 @@ export default function IndexPopup() {
 
     return () => {
       cancelled = true
+      currentHost.current = undefined
     }
   }, [host])
+
+  async function createAlias() {
+    if (!host || !aliasDomain || !siteHostname || generating) return
+    setGenerating(true)
+    try {
+      const alias = await generateAlias(host, {
+        domain: aliasDomain,
+        description: siteHostname,
+        permanent: true
+      })
+      if (currentHost.current !== host) return
+      setAliases((aliases) => [alias, ...aliases])
+
+      try {
+        await navigator.clipboard.writeText(alias.address)
+        notifications.show({
+          title: "Alias created and copied",
+          message: alias.address,
+          color: "green"
+        })
+      } catch {
+        notifications.show({
+          title: "Alias created, but copying failed",
+          message: "You can copy the address from the alias list.",
+          color: "yellow"
+        })
+      }
+    } catch (error) {
+      if (currentHost.current !== host) return
+      notifications.show({
+        title: "Could not create alias",
+        message:
+          error instanceof Error ? error.message : "Mailcow request failed",
+        color: "red"
+      })
+      if (error instanceof MailcowSessionError)
+        chrome.tabs.create({ url: host })
+    } finally {
+      if (currentHost.current === host) setGenerating(false)
+    }
+  }
 
   return (
     <ThemeProvider>
@@ -68,7 +135,22 @@ export default function IndexPopup() {
             )}
           </Alert>
         ) : host ? (
-          <AliasTable host={host} aliases={aliases} setAliases={setAliases} />
+          <>
+            <Group position="apart" p="sm">
+              <Text size="sm" color="dimmed">
+                {siteHostname ?? "Website unavailable"}
+              </Text>
+              <Button
+                disabled={
+                  generating || loading || !siteHostname || !aliasDomain
+                }
+                loading={generating}
+                onClick={createAlias}>
+                Generate Alias
+              </Button>
+            </Group>
+            <AliasTable host={host} aliases={aliases} setAliases={setAliases} />
+          </>
         ) : (
           <Alert
             icon={<AlertCircle size={16} />}
