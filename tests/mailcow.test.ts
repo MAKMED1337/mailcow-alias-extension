@@ -7,7 +7,14 @@ import {
   jest
 } from "@jest/globals"
 
-import { MailcowSessionError, mailcowFetch } from "~mailcow"
+import {
+  type MailcowAlias,
+  MailcowSessionError,
+  deleteAlias,
+  fetchAliases,
+  generateAlias,
+  mailcowFetch
+} from "~mailcow"
 
 const host = "https://mail.example.com"
 const path = "/api/v1/get/time_limited_aliases"
@@ -24,7 +31,11 @@ function jsonResponse(overrides: Partial<Response> = {}): Response {
   } as Response
 }
 
-describe("Mailcow session requests", () => {
+function apiResponse(data: unknown): Response {
+  return jsonResponse({ json: async () => data })
+}
+
+describe("Mailcow client", () => {
   beforeEach(() => {
     jest.useFakeTimers()
     global.fetch = jest.fn<typeof fetch>()
@@ -110,5 +121,151 @@ describe("Mailcow session requests", () => {
     await jest.advanceTimersByTimeAsync(10000)
     await result
     expect(jest.mocked(fetch).mock.calls[0][1]?.signal?.aborted).toBe(true)
+  })
+
+  describe("user aliases", () => {
+    const alias: MailcowAlias = {
+      address: "random.words@example.com",
+      goto: "user@example.com",
+      description: "https://shop.example.org",
+      validity: "0",
+      permanent: "1",
+      created: "2026-09-08 03:00:00"
+    }
+    const options = {
+      domain: "example.com",
+      description: alias.description,
+      validity: 24,
+      permanent: true
+    }
+
+    it("loads the signed-in mailbox's aliases with their original metadata", async () => {
+      jest.mocked(fetch).mockResolvedValueOnce(apiResponse([alias]))
+
+      await expect(fetchAliases(host)).resolves.toEqual([alias])
+      expect(fetch).toHaveBeenCalledWith(
+        `${host}/api/v1/get/time_limited_aliases`,
+        expect.objectContaining({ credentials: "include" })
+      )
+    })
+
+    it.each([{ data: {} }, { data: [] }])(
+      "accepts an empty alias list: $data",
+      async ({ data }) => {
+        jest.mocked(fetch).mockResolvedValueOnce(apiResponse(data))
+
+        await expect(fetchAliases(host)).resolves.toEqual([])
+      }
+    )
+
+    it.each([
+      { data: null },
+      { data: { type: "error" } },
+      { data: [{ type: "danger" }] }
+    ])("rejects an invalid alias list: $data", async ({ data }) => {
+      jest.mocked(fetch).mockResolvedValueOnce(apiResponse(data))
+
+      await expect(fetchAliases(host)).rejects.toThrow(
+        "Mailcow did not return aliases"
+      )
+    })
+
+    it("creates an alias and finds its address without reusing an existing match", async () => {
+      const existing = { ...alias, address: "existing.words@example.com" }
+      const unrelated = {
+        ...alias,
+        address: "unrelated.words@example.com",
+        description: "another site"
+      }
+      jest
+        .mocked(fetch)
+        .mockResolvedValueOnce(apiResponse([existing]))
+        .mockResolvedValueOnce(apiResponse([{ type: "success" }]))
+        .mockResolvedValueOnce(apiResponse([existing, unrelated, alias]))
+
+      await expect(generateAlias(host, options)).resolves.toEqual(alias)
+      expect(fetch).toHaveBeenNthCalledWith(
+        2,
+        `${host}/api/v1/add/time_limited_alias`,
+        expect.objectContaining({
+          method: "POST",
+          credentials: "include",
+          body: JSON.stringify(options)
+        })
+      )
+    })
+
+    it("creates the first alias when Mailcow returns an empty object", async () => {
+      jest
+        .mocked(fetch)
+        .mockResolvedValueOnce(apiResponse({}))
+        .mockResolvedValueOnce(apiResponse([{ type: "success" }]))
+        .mockResolvedValueOnce(apiResponse([alias]))
+
+      await expect(generateAlias(host, options)).resolves.toEqual(alias)
+    })
+
+    it("stops when Mailcow refuses creation", async () => {
+      jest
+        .mocked(fetch)
+        .mockResolvedValueOnce(apiResponse({}))
+        .mockResolvedValueOnce(
+          apiResponse([{ type: "danger", msg: "access_denied" }])
+        )
+
+      await expect(generateAlias(host, options)).rejects.toThrow(
+        "Failed to generate alias"
+      )
+      expect(fetch).toHaveBeenCalledTimes(2)
+    })
+
+    it.each([
+      { aliases: [] },
+      { aliases: [alias, { ...alias, address: "another.words@example.com" }] },
+      { aliases: [{ ...alias, address: "random.words@another.com" }] }
+    ])(
+      "rejects a missing or ambiguous created alias: $aliases",
+      async ({ aliases }) => {
+        jest
+          .mocked(fetch)
+          .mockResolvedValueOnce(apiResponse({}))
+          .mockResolvedValueOnce(apiResponse([{ type: "success" }]))
+          .mockResolvedValueOnce(apiResponse(aliases))
+
+        await expect(generateAlias(host, options)).rejects.toThrow(
+          "Alias was created but could not be uniquely identified"
+        )
+      }
+    )
+
+    it("deletes a user alias by address", async () => {
+      jest
+        .mocked(fetch)
+        .mockResolvedValueOnce(apiResponse([{ type: "success" }]))
+
+      await expect(deleteAlias(host, alias.address)).resolves.toBe(true)
+      expect(fetch).toHaveBeenCalledWith(
+        `${host}/api/v1/delete/time_limited_alias`,
+        expect.objectContaining({
+          method: "POST",
+          credentials: "include",
+          body: JSON.stringify([alias.address])
+        })
+      )
+    })
+
+    it.each([
+      { data: null },
+      { data: {} },
+      { data: [] },
+      { data: [{ type: "danger" }] }
+    ])(
+      "does not report a failed deletion as successful: $data",
+      async ({ data }) => {
+        jest.mocked(fetch).mockResolvedValueOnce(apiResponse(data))
+
+        await expect(deleteAlias(host, alias.address)).resolves.toBe(false)
+      }
+    )
   })
 })
