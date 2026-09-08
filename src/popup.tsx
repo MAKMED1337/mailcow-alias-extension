@@ -5,7 +5,7 @@ import { useStorage } from "@plasmohq/storage/hook"
 import { AliasTable } from "~Components/AliasTable"
 import { type MailcowAlias, MailcowSessionError, fetchAliases } from "~mailcow"
 import { ThemeProvider } from "~theme"
-import type { Settings } from "~utils"
+import type { Settings } from "~settings"
 
 export default function IndexPopup() {
   const [aliases, setAliases] = useState<MailcowAlias[]>([])

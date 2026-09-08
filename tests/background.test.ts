@@ -1,0 +1,132 @@
+import { beforeEach, describe, expect, it, jest } from "@jest/globals"
+
+import { MailcowSessionError, generateAlias } from "~mailcow"
+import type { Settings } from "~settings"
+
+const mockGet = jest.fn<(key: string) => Promise<Settings | undefined>>()
+const mockSet = jest.fn<(key: string, value: unknown) => Promise<void>>()
+jest.mock("@plasmohq/storage", () => ({
+  Storage: class {
+    get(key: string) {
+      return mockGet(key)
+    }
+    set(key: string, value: unknown) {
+      return mockSet(key, value)
+    }
+  }
+}))
+jest.mock("~mailcow", () => ({
+  ...jest.requireActual<typeof import("~mailcow")>("~mailcow"),
+  generateAlias: jest.fn()
+}))
+
+// The shared browser mock does not provide the context-menu API.
+Object.assign(chrome, {
+  contextMenus: { create: jest.fn(), onClicked: { addListener: jest.fn() } }
+})
+require("~background")
+
+const onInstalled = jest.mocked(chrome.runtime.onInstalled.addListener).mock
+  .calls[0][0]
+const onClicked = jest.mocked(chrome.contextMenus.onClicked.addListener).mock
+  .calls[0][0]
+const settings: Settings = {
+  host: "https://mail.example.com",
+  aliasDomain: "example.com"
+}
+const info = {
+  menuItemId: "generateAlias",
+  editable: false,
+  pageUrl: "https://shop.example.org"
+}
+const tab = {
+  id: 42,
+  url: "https://shop.example.org/path?query=value"
+} as chrome.tabs.Tab
+
+describe("user-session alias generation", () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+    mockGet.mockReset().mockResolvedValue(settings)
+    mockSet.mockReset().mockResolvedValue(undefined)
+    jest.mocked(generateAlias).mockReset().mockResolvedValue({
+      address: "random.words@example.com",
+      goto: "user@example.com",
+      description: "shop.example.org",
+      permanent: 1,
+      validity: 0,
+      created: new Date()
+    })
+  })
+
+  it("creates a permanent alias and copies it to the originating tab", async () => {
+    await onClicked(info, tab)
+
+    expect(generateAlias).toHaveBeenCalledWith(settings.host, {
+      domain: settings.aliasDomain,
+      description: "shop.example.org",
+      permanent: true
+    })
+    expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(
+      42,
+      { message: "copyText", textToCopy: "random.words@example.com" },
+      expect.any(Function)
+    )
+    expect(chrome.tabs.query).not.toHaveBeenCalled()
+  })
+
+  it("opens login when the mailbox session expires", async () => {
+    jest.mocked(generateAlias).mockRejectedValueOnce(new MailcowSessionError())
+    await onClicked(info, tab)
+
+    expect(chrome.tabs.create).toHaveBeenCalledWith({ url: settings.host })
+    expect(chrome.tabs.sendMessage).not.toHaveBeenCalled()
+  })
+
+  it("reports message delivery errors from the browser callback", async () => {
+    const log = jest.spyOn(console, "error").mockImplementation(() => {})
+    const previousError = chrome.runtime.lastError
+    try {
+      await onClicked(info, tab)
+      const callback = jest.mocked(chrome.tabs.sendMessage).mock.calls[0].at(-1)
+      if (typeof callback !== "function")
+        throw new Error("Missing sendMessage callback")
+
+      Object.assign(chrome.runtime, {
+        lastError: { message: "Receiving tab closed" }
+      })
+      callback(undefined)
+      expect(log).toHaveBeenCalledWith("Receiving tab closed")
+    } finally {
+      Object.assign(chrome.runtime, { lastError: previousError })
+      log.mockRestore()
+    }
+  })
+
+  it.each([undefined, { host: settings.host, aliasDomain: null }])(
+    "opens setup for missing configuration: %p",
+    async (storedSettings) => {
+      mockGet.mockResolvedValueOnce(storedSettings)
+      await onClicked(info, tab)
+
+      expect(chrome.runtime.openOptionsPage).toHaveBeenCalled()
+      expect(generateAlias).not.toHaveBeenCalled()
+    }
+  )
+
+  it("ignores browser-internal pages", async () => {
+    await onClicked(info, { ...tab, url: "about:blank" })
+    expect(generateAlias).not.toHaveBeenCalled()
+  })
+
+  it("initializes only the user-session settings on installation", async () => {
+    await onInstalled({ reason: "install" } as chrome.runtime.InstalledDetails)
+
+    expect(mockSet).toHaveBeenCalledWith("settings", {
+      host: "",
+      aliasDomain: null
+    })
+    expect(mockSet).toHaveBeenCalledWith("initialSetup", true)
+    expect(chrome.runtime.openOptionsPage).toHaveBeenCalled()
+  })
+})

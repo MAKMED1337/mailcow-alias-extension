@@ -1,6 +1,6 @@
 # Mailcow Alias Generator
 
-A Chrome & Firefox extension for creating aliases using Mailcow's API.
+A Chrome & Firefox extension for creating aliases for your signed-in Mailcow mailbox.
 
 [Chromium-based browsers install](https://chrome.google.com/webstore/detail/mailcow-aliases/iodaelineglpblekpapnngdfoohkaedg) 
 
@@ -8,7 +8,9 @@ A Chrome & Firefox extension for creating aliases using Mailcow's API.
 
 ## Usage
 
-Visit the extension options and complete the initial setup. You can create aliases by right-clicking on any page and selecting "Generate Alias". This will copy the email to your clipboard. In the extension popup, you can then view all your generated aliases (only by this extension).
+Sign in to your Mailcow mailbox in the same browser. In the extension options, enter your Mailcow host and an allowed alias domain, then click "Save & Test Mailcow Session". Your mailbox must have Mailcow's spam-alias permission enabled; no administrator API key is needed.
+
+Create permanent aliases by right-clicking on a web page and selecting "Generate Alias". The address is copied to your clipboard and forwards to the signed-in mailbox. The popup lists that mailbox's spam aliases and lets you copy or delete them. If your session expires, sign in to Mailcow again.
 
 ## Build Requirements
 

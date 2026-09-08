@@ -1,26 +1,20 @@
 import { Storage } from "@plasmohq/storage"
-import { type Settings, generateAlias } from "~utils"
+import { MailcowSessionError, generateAlias } from "~mailcow"
+import type { Settings } from "~settings"
+
+const storage = new Storage()
 
 chrome.runtime.onInstalled.addListener(async (details) => {
   if (details.reason !== "install") return
 
-  // set initial settings
-  const storage = new Storage()
-
   await storage.set("settings", {
     host: "",
-    apiKey: "",
-    forwardAddress: "",
-    aliasDomain: "",
-    generationMethod: 1
-  })
+    aliasDomain: null
+  } satisfies Settings)
   await storage.set("initialSetup", true)
-
-  // open options page
   chrome.runtime.openOptionsPage()
 })
 
-// this adds a menu item when you right click
 chrome.contextMenus.create({
   title: "Generate Alias",
   id: "generateAlias",
@@ -28,39 +22,37 @@ chrome.contextMenus.create({
 })
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId === "generateAlias") {
-    const storage = new Storage()
-    const settings: Settings = await storage.get("settings")
+  if (info.menuItemId !== "generateAlias") return
 
-    const configured =
-      settings.host &&
-      settings.apiKey &&
-      settings.forwardAddress &&
-      settings.aliasDomain
+  const settings = await storage.get<Settings>("settings")
+  if (!settings?.host || !settings.aliasDomain) {
+    chrome.runtime.openOptionsPage()
+    return
+  }
+  if (tab?.id === undefined || !tab.url) return
 
-    if (!configured) {
-      // TODO error stuff (maybe create another message handler in content.ts for popups)
-      console.log("not configured")
-      return
-    }
+  try {
+    const site = new URL(tab.url)
+    if (site.protocol !== "https:" && site.protocol !== "http:") return
 
-    const hostname = new URL(tab!.url!).hostname
-
-    const alias = await generateAlias(settings as Required<Settings>, hostname)
-
-    // once service workers support the clipboard api, we won't have to do this messaging stuff
-
-    chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
-      chrome.tabs.sendMessage(
-        tabs[0].id,
-        {
-          message: "copyText",
-          textToCopy: alias.address
-        },
-        function (response) {}
-      )
+    const alias = await generateAlias(settings.host, {
+      domain: settings.aliasDomain,
+      description: site.hostname,
+      permanent: true
     })
+
+    // Copy in the originating tab, even if the active tab changed while loading.
+    chrome.tabs.sendMessage(
+      tab.id,
+      { message: "copyText", textToCopy: alias.address },
+      () => {
+        const error = chrome.runtime.lastError
+        if (error) console.error(error.message)
+      }
+    )
+  } catch (error) {
+    if (error instanceof MailcowSessionError)
+      chrome.tabs.create({ url: settings.host })
+    else console.error(error)
   }
 })
-
-export {}

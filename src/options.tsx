@@ -1,27 +1,34 @@
 import {
   Button,
   Card,
-  Collapse,
   Group,
   Modal,
-  PasswordInput,
-  SegmentedControl,
-  Select,
   Skeleton,
   Text,
   TextInput,
-  Title,
   createStyles
 } from "@mantine/core"
 import { notifications } from "@mantine/notifications"
 import { useEffect, useState } from "react"
 
 import { useStorage } from "@plasmohq/storage/hook"
-import { Storage } from "@plasmohq/storage"
+import { fetchAliases } from "~mailcow"
+import type { Settings } from "~settings"
 import { ThemeProvider } from "~theme"
-import { type Settings, fetchDomains, generateEmail } from "~utils"
 
-const EMAIL_REGEX = /^[\w.-]+@([\w-]+\.)+[\w-]{2,63}$/
+const DOMAIN_REGEX =
+  /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$/
+
+function normalizeHost(value: string): string | null {
+  try {
+    const url = new URL(value.trim())
+    return url.protocol === "https:" || url.protocol === "http:"
+      ? url.origin
+      : null
+  } catch {
+    return null
+  }
+}
 
 const useStyles = createStyles((theme) => ({
   item: {
@@ -30,60 +37,37 @@ const useStyles = createStyles((theme) => ({
       marginTop: theme.spacing.sm,
       borderTop: `1px solid ${theme.colors.dark[4]}`
     }
-  },
-  collapse: {
-    paddingTop: theme.spacing.sm,
-    marginTop: theme.spacing.sm,
-    borderTop: `1px solid ${theme.colors.dark[4]}`
   }
 }))
 
 export default function IndexOptions() {
   const { classes } = useStyles()
-
   const [settings, updateSettings] = useStorage<Settings | "loading">(
     "settings",
     "loading"
   )
-  console.log(settings)
   const [initialSetup, setInitialSetup] = useStorage<boolean>(
     "initialSetup",
     false
   )
-
   const [loading, setLoading] = useState(false)
-
-  // for temporary storage of config values. once they are valid, they are saved in storage
   const [host, setHost] = useState("")
-  //TODO store apikey securely (maybe have an option for using the SecureStorage API and setting a password)
-  const [apiKey, setApiKey] = useState("")
-  const [forwardAddress, setForwardAddress] = useState("")
-
-  const [domains, setDomains] = useState<string[]>([])
-
-  const storage = new Storage()
-
-  storage.watch({
-    settings: (s) => {
-      console.log(s.newValue)
-    }
-  })
+  const [aliasDomain, setAliasDomain] = useState("")
 
   useEffect(() => {
-    // load settings from storage only after they have loaded
     if (settings === "loading") return
-
-    // set the state of the config values to the values in storage
-    setHost((settings as Settings).host ?? "")
-    setApiKey((settings as Settings).apiKey ?? "")
-    setForwardAddress((settings as Settings).forwardAddress ?? "")
+    setHost(settings?.host ?? "")
+    setAliasDomain(settings?.aliasDomain ?? "")
   }, [settings])
 
+  const normalizedHost = normalizeHost(host)
+  const normalizedAliasDomain = aliasDomain.trim().toLowerCase()
+  const formValid =
+    normalizedHost !== null && DOMAIN_REGEX.test(normalizedAliasDomain)
   const changesSaved =
     settings !== "loading" &&
-    settings.host === host &&
-    settings.apiKey === apiKey &&
-    settings.forwardAddress === forwardAddress
+    settings?.host === normalizedHost &&
+    settings?.aliasDomain === normalizedAliasDomain
 
   return (
     <ThemeProvider>
@@ -123,10 +107,9 @@ export default function IndexOptions() {
                 Extension Configuration
               </Text>
               <Text size="xs" color="dimmed" mt={3} mb="xl">
-                Configure your Mailcow details and alias generation method
+                Generate permanent aliases for your signed-in Mailcow mailbox
               </Text>
             </div>
-
             <Text
               size="xs"
               color="dimmed"
@@ -143,26 +126,12 @@ export default function IndexOptions() {
               </Text>
             </div>
             <TextInput
+              aria-label="Host"
               value={host}
-              onChange={(event) => {
-                event.currentTarget.value.match(
-                  /^(https?:\/\/)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/gi
-                )
-                  ? updateSettings({
-                      ...(settings as Settings),
-                      host: event.currentTarget.value
-                    })
-                  : setHost(event.currentTarget.value)
-              }}
-              error={
-                host === "" ||
-                host.match(
-                  /^(https?:\/\/)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/gi
-                )
-                  ? null
-                  : "Invalid Host"
-              }
+              onChange={(event) => setHost(event.currentTarget.value)}
+              error={host === "" || normalizedHost ? null : "Invalid Host URL"}
               placeholder="https://mail.example.com"
+              disabled={loading}
               size="md"
               sx={{ width: "30%" }}
             />
@@ -170,135 +139,42 @@ export default function IndexOptions() {
 
           <Group position="apart" noWrap spacing="xl" className={classes.item}>
             <div>
-              <Text>API Key</Text>
+              <Text>Alias Domain</Text>
               <Text size="xs" color="dimmed">
-                API key of your Mailcow instance
-              </Text>
-            </div>
-            <PasswordInput
-              value={apiKey}
-              onChange={(event) => {
-                // replace any character that can't be part of an API key.
-                // it is easy to accidentally copy a bunch of spaces or newlines when copying the API key
-                const cleaned = event.currentTarget.value.replace(
-                  /[^\w\d-]+/g,
-                  ""
-                )
-                cleaned.match(/^([\w]{6}-){4}[\w]{6}$/g)
-                  ? updateSettings({
-                      ...(settings as Settings),
-                      apiKey: cleaned
-                    })
-                  : setApiKey(cleaned)
-              }}
-              error={
-                apiKey === "" || apiKey.match(/^([\w]{6}-){4}[\w]{6}$/g)
-                  ? null
-                  : "Invalid API Key"
-              }
-              placeholder="XXXXXX-XXXXXX-XXXXXX-XXXXXX-XXXXXX"
-              size="md"
-              sx={{ width: "30%" }}
-            />
-          </Group>
-
-          <Group position="apart" noWrap spacing="xl" className={classes.item}>
-            <div>
-              <Text>Forwarding Address</Text>
-              <Text size="xs" color="dimmed">
-                Default address for email to be forwarded to
+                A domain allowed for your mailbox's aliases
               </Text>
             </div>
             <TextInput
-              value={forwardAddress}
-              onChange={(event) => {
-                EMAIL_REGEX.test(event.currentTarget.value)
-                  ? updateSettings({
-                      ...(settings as Settings),
-                      forwardAddress: event.currentTarget.value
-                    })
-                  : setForwardAddress(event.currentTarget.value)
-              }}
+              aria-label="Alias Domain"
+              value={aliasDomain}
+              onChange={(event) => setAliasDomain(event.currentTarget.value)}
               error={
-                forwardAddress === "" ||
-                EMAIL_REGEX.test(forwardAddress)
+                aliasDomain === "" || DOMAIN_REGEX.test(normalizedAliasDomain)
                   ? null
-                  : "Invalid Email Address"
+                  : "Invalid domain"
               }
-              placeholder="example@example.com"
+              placeholder="example.com"
+              disabled={loading}
               size="md"
               sx={{ width: "30%" }}
             />
           </Group>
 
-          <Collapse in={!!domains.length} className={classes.collapse}>
-            <Group position="apart" noWrap spacing="xl">
-              <div>
-                <Text>Alias Domain</Text>
-                <Text size="xs" color="dimmed">
-                  Default domain used for generating aliases
-                </Text>
-              </div>
-              <Select
-                size="md"
-                sx={{ width: "30%" }}
-                data={domains}
-                value={(settings as Settings).aliasDomain}
-                onChange={(value) =>
-                  updateSettings({
-                    ...(settings as Settings),
-                    aliasDomain: value
-                  })
-                }
-                transitionProps={{
-                  transition: "pop-top-left",
-                  duration: 80,
-                  timingFunction: "ease"
-                }}
-              />
-            </Group>
-
-            <Group
-              position="apart"
-              noWrap
-              spacing="xl"
-              className={classes.collapse}>
-              <div>
-                <Text>Generation Method</Text>
-                <Text size="xs" color="dimmed">
-                  How the alias addresses should be generated
-                </Text>
-              </div>
-              <SegmentedControl
-                size="md"
-                sx={{ width: "30%" }}
-                data={[
-                  { label: "Random Characters", value: "0" },
-                  { label: "Random Name", value: "1" }
-                ]}
-                value={(settings as Settings).generationMethod?.toString()}
-                onChange={(value) =>
-                  updateSettings({
-                    ...(settings as Settings),
-                    generationMethod: parseInt(value)
-                  })
-                }
-              />
-            </Group>
-
-            <Group
-              position="apart"
-              noWrap
-              spacing="xl"
-              className={classes.collapse}>
-              <div>
-                <Title order={2}>Example Alias</Title>
-              </div>
-              <Text>
-                {generateEmail(settings as Required<Settings>, "example.com")}
+          <Group position="apart" noWrap spacing="xl" className={classes.item}>
+            <div>
+              <Text>Mailcow Login</Text>
+              <Text size="xs" color="dimmed">
+                Sign in to your mailbox in this browser. The mailbox must have
+                spam-alias access enabled.
               </Text>
-            </Group>
-          </Collapse>
+            </div>
+            <Button
+              variant="light"
+              disabled={!normalizedHost}
+              onClick={() => chrome.tabs.create({ url: normalizedHost! })}>
+              Open Mailcow Login
+            </Button>
+          </Group>
 
           <Group position="center" mt="sm" pt="sm">
             <Button
@@ -306,41 +182,35 @@ export default function IndexOptions() {
               size="xl"
               fullWidth
               loading={loading}
-              disabled={
-                !(
-                  settings !== "loading" &&
-                  settings.host &&
-                  settings.apiKey &&
-                  settings.forwardAddress
-                )
-              }
-              onClick={() => {
-                ;(async () => {
-                  setLoading(true)
-                  try {
-                    const domains = await fetchDomains(
-                      settings as Required<Settings>
-                    )
-                    if (!domains.length)
-                      return notifications.show({
-                        title: "No Domains Found",
-                        message:
-                          "No valid domains were found on your Mailcow instance",
-                        color: "red"
-                      })
-                    setDomains(domains)
-                  } catch (e) {
-                    console.error(e)
-                    notifications.show({
-                      title: "Error fetching Mailcow information",
-                      message: e.message,
-                      color: "red"
-                    })
-                  }
+              disabled={settings === "loading" || !formValid}
+              onClick={async () => {
+                if (!normalizedHost || !formValid) return
+                setLoading(true)
+                try {
+                  await fetchAliases(normalizedHost)
+                  await updateSettings({
+                    host: normalizedHost,
+                    aliasDomain: normalizedAliasDomain
+                  })
+                  notifications.show({
+                    title: "Connected",
+                    message: "Mailcow session checked and settings saved",
+                    color: "green"
+                  })
+                } catch (error) {
+                  notifications.show({
+                    title: "Could not save Mailcow settings",
+                    message:
+                      error instanceof Error
+                        ? error.message
+                        : "Mailcow request failed",
+                    color: "red"
+                  })
+                } finally {
                   setLoading(false)
-                })()
+                }
               }}>
-              {loading ? "Loading" : "Load"} Mailcow Information
+              Save & Test Mailcow Session
             </Button>
           </Group>
         </Skeleton>
