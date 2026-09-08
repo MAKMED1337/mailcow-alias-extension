@@ -53,6 +53,10 @@ export interface MailcowAlias {
   // Expiration as a Unix timestamp in seconds.
   validity: number | string
   permanent: number | string
+  created: Date
+}
+
+interface MailcowAliasResponse extends Omit<MailcowAlias, "created"> {
   created: string
 }
 
@@ -65,10 +69,9 @@ export interface CreateAliasOptions {
 }
 
 export async function fetchAliases(host: string): Promise<MailcowAlias[]> {
-  const data = await mailcowFetch<MailcowAlias[] | Record<string, never>>(
-    host,
-    "/api/v1/get/time_limited_aliases"
-  )
+  const data = await mailcowFetch<
+    MailcowAliasResponse[] | Record<string, never>
+  >(host, "/api/v1/get/time_limited_aliases")
 
   // Mailcow serializes an empty result as an object, not an array.
   if (
@@ -81,11 +84,22 @@ export async function fetchAliases(host: string): Promise<MailcowAlias[]> {
 
   if (
     !Array.isArray(data) ||
-    data.some((alias) => !alias || typeof alias.address !== "string")
+    data.some(
+      (alias) =>
+        !alias ||
+        typeof alias.address !== "string" ||
+        typeof alias.created !== "string"
+    )
   )
     throw new Error("Mailcow did not return aliases")
 
-  return data
+  return data.map((alias) => {
+    const created = new Date(alias.created)
+    if (Number.isNaN(created.getTime()))
+      throw new Error("Mailcow returned an invalid alias creation date")
+
+    return { ...alias, created }
+  })
 }
 
 export async function generateAlias(

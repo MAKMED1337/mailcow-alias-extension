@@ -3,57 +3,68 @@ import { useEffect, useState } from "react"
 import { AlertCircle } from "tabler-icons-react"
 import { useStorage } from "@plasmohq/storage/hook"
 import { AliasTable } from "~Components/AliasTable"
+import { type MailcowAlias, MailcowSessionError, fetchAliases } from "~mailcow"
 import { ThemeProvider } from "~theme"
-import { type Alias, type Settings, fetchAliases, generateHash } from "~utils"
+import type { Settings } from "~utils"
 
 export default function IndexPopup() {
-  //TODO: rename because its no longer a hash
-  const [siteHash, setSiteHash] = useState<string>()
-  const [aliases, setAliases] = useState<Alias[]>([])
+  const [aliases, setAliases] = useState<MailcowAlias[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<Error>()
 
   // initialize as loading and then set to the actual value
   const [settings] = useStorage<Settings | "loading">("settings", "loading")
 
-  // fetch the window data of current tab
-  chrome.tabs.query(
-    { active: true, windowId: chrome.windows.WINDOW_ID_CURRENT },
-    async (t) =>
-
-      setSiteHash(new URL(t[0].url!).hostname)
-  )
-
-  const configured =
-    settings !== "loading" &&
-    settings.host &&
-    settings.apiKey &&
-    settings.forwardAddress &&
-    settings.aliasDomain
+  const host = settings !== "loading" ? settings?.host : undefined
 
   useEffect(() => {
-    if (!configured) {
+    setAliases([])
+    setError(undefined)
+    if (!host) {
       setLoading(false)
       return
     }
 
-    ; (async () => {
-      await new Promise((r) => setTimeout(r, 1000))
-      setAliases(await fetchAliases(settings as Required<Settings>))
-      setLoading(false)
-    })()
-  }, [configured])
+    let cancelled = false
+    setLoading(true)
+    fetchAliases(host)
+      .then((aliases) => {
+        if (!cancelled) setAliases(aliases)
+      })
+      .catch((error: unknown) => {
+        if (!cancelled)
+          setError(
+            error instanceof Error ? error : new Error("Failed to load aliases")
+          )
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [host])
 
   return (
     <ThemeProvider>
       <Skeleton
         visible={settings === "loading" || loading}
         sx={{ minWidth: "600px", minHeight: "300px" }}>
-        {configured ? (
-          <AliasTable
-            settings={settings}
-            aliases={aliases}
-            setAliases={setAliases}
-          />
+        {error ? (
+          <Alert
+            icon={<AlertCircle size={16} />}
+            title="Unable to load aliases"
+            color="red">
+            {error.message}{" "}
+            {error instanceof MailcowSessionError && (
+              <a href={host} target="_blank" rel="noreferrer">
+                Sign in to Mailcow
+              </a>
+            )}
+          </Alert>
+        ) : host ? (
+          <AliasTable host={host} aliases={aliases} setAliases={setAliases} />
         ) : (
           <Alert
             icon={<AlertCircle size={16} />}

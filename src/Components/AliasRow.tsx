@@ -10,45 +10,41 @@ import { notifications } from "@mantine/notifications"
 import dayjs from "dayjs"
 import relativeTime from "dayjs/plugin/relativeTime"
 import { type Dispatch, type SetStateAction, useState } from "react"
-import {
-  ClipboardCheck,
-  Copy,
-  Inbox,
-  InboxOff,
-  Trash
-} from "tabler-icons-react"
+import { ClipboardCheck, Copy, Trash } from "tabler-icons-react"
 
-import { type Alias, type Settings, deleteAlias, updateAlias } from "~utils"
+import { type MailcowAlias, deleteAlias } from "~mailcow"
 
 dayjs.extend(relativeTime)
 
 interface AliasRowProps {
-  settings: Settings
-  alias: Alias
-  setAliases: Dispatch<SetStateAction<Alias[]>>
+  host: string
+  alias: MailcowAlias
+  setAliases: Dispatch<SetStateAction<MailcowAlias[]>>
 }
 
-export function AliasRow({ settings, alias, setAliases }: AliasRowProps) {
+export function AliasRow({ host, alias, setAliases }: AliasRowProps) {
   const [loading, setLoading] = useState(false)
+  const active =
+    Number(alias.permanent) !== 0 || Number(alias.validity) * 1000 > Date.now()
 
   // TODO smooth animations for deletions and generating aliases
   // TODO possibly an undo button after delete that stays until you close the popup
 
   return (
-    <tr key={alias.id.toString()}>
+    <tr>
       <td>
         <Text
           size="md"
           weight={500}
-          strikethrough={!alias.active}
-          c={alias.active ? "" : "dimmed"}>
+          strikethrough={!active}
+          c={active ? "" : "dimmed"}>
           {alias.address}
         </Text>
       </td>
 
       <td>
-        <Text strikethrough={!alias.active} c={alias.active ? "" : "dimmed"}>
-          {alias.targetAddress}
+        <Text strikethrough={!active} c={active ? "" : "dimmed"}>
+          {alias.goto}
         </Text>
       </td>
 
@@ -75,58 +71,34 @@ export function AliasRow({ settings, alias, setAliases }: AliasRowProps) {
               )}
             </CopyButton>
 
-            <Tooltip label={alias.active ? "Disable" : "Enable"}>
-              <ActionIcon
-                aria-label={alias.active ? "Disable" : "Enable"}
-                color={alias.active ? "yellow" : "lime"}
-                variant="light"
-                loading={loading}
-                onClick={async () => {
-                  setLoading(true)
-                  const update = await updateAlias(
-                    alias.id,
-                    settings,
-                    alias.active ? 0 : 1
-                  )
-                  if (!update) {
-                    setLoading(false)
-                    return notifications.show({
-                      title: "Error",
-                      message: `Failed to ${
-                        alias.active ? "disable" : "enable"
-                      } alias`,
-                      color: "red"
-                    })
-                  }
-
-                  alias.active = !alias.active
-                  setLoading(false)
-                }}>
-                {alias.active ? <InboxOff size={16} /> : <Inbox size={16} />}
-              </ActionIcon>
-            </Tooltip>
             <Tooltip label="Delete">
               <ActionIcon
+                aria-label="Delete"
                 color="red"
                 variant="light"
                 loading={loading}
                 onClick={async () => {
                   setLoading(true)
 
-                  const del = await deleteAlias(alias.id, settings)
-                  if (!del) {
-                    setLoading(false)
-                    return notifications.show({
-                      title: "Error",
-                      message: `Failed to delete alias`,
+                  try {
+                    if (!(await deleteAlias(host, alias.address)))
+                      throw new Error("Failed to delete alias")
+
+                    setAliases((aliases) =>
+                      aliases.filter((a) => a.address !== alias.address)
+                    )
+                  } catch (error) {
+                    notifications.show({
+                      title: "Error deleting alias",
+                      message:
+                        error instanceof Error
+                          ? error.message
+                          : "Failed to delete alias",
                       color: "red"
                     })
+                  } finally {
+                    setLoading(false)
                   }
-
-                  setAliases((aliases) =>
-                    aliases.filter((a) => a.id !== alias.id)
-                  )
-                  setLoading(false)
                 }}>
                 <Trash size={16} />
               </ActionIcon>

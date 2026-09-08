@@ -124,13 +124,17 @@ describe("Mailcow client", () => {
   })
 
   describe("user aliases", () => {
-    const alias: MailcowAlias = {
+    const aliasResponse = {
       address: "random.words@example.com",
       goto: "user@example.com",
       description: "https://shop.example.org",
       validity: "0",
       permanent: "1",
       created: "2026-09-08 03:00:00"
+    }
+    const alias: MailcowAlias = {
+      ...aliasResponse,
+      created: new Date(2026, 8, 8, 3)
     }
     const options = {
       domain: "example.com",
@@ -139,13 +143,25 @@ describe("Mailcow client", () => {
       permanent: true
     }
 
-    it("loads the signed-in mailbox's aliases with their original metadata", async () => {
-      jest.mocked(fetch).mockResolvedValueOnce(apiResponse([alias]))
+    it("converts alias creation timestamps to dates at the API boundary", async () => {
+      jest.mocked(fetch).mockResolvedValueOnce(apiResponse([aliasResponse]))
 
       await expect(fetchAliases(host)).resolves.toEqual([alias])
       expect(fetch).toHaveBeenCalledWith(
         `${host}/api/v1/get/time_limited_aliases`,
         expect.objectContaining({ credentials: "include" })
+      )
+    })
+
+    it("rejects invalid creation dates before returning domain objects", async () => {
+      jest
+        .mocked(fetch)
+        .mockResolvedValueOnce(
+          apiResponse([{ ...aliasResponse, created: "invalid date" }])
+        )
+
+      await expect(fetchAliases(host)).rejects.toThrow(
+        "Mailcow returned an invalid alias creation date"
       )
     })
 
@@ -171,9 +187,12 @@ describe("Mailcow client", () => {
     })
 
     it("creates an alias and finds its address without reusing an existing match", async () => {
-      const existing = { ...alias, address: "existing.words@example.com" }
+      const existing = {
+        ...aliasResponse,
+        address: "existing.words@example.com"
+      }
       const unrelated = {
-        ...alias,
+        ...aliasResponse,
         address: "unrelated.words@example.com",
         description: "another site"
       }
@@ -181,7 +200,9 @@ describe("Mailcow client", () => {
         .mocked(fetch)
         .mockResolvedValueOnce(apiResponse([existing]))
         .mockResolvedValueOnce(apiResponse([{ type: "success" }]))
-        .mockResolvedValueOnce(apiResponse([existing, unrelated, alias]))
+        .mockResolvedValueOnce(
+          apiResponse([existing, unrelated, aliasResponse])
+        )
 
       await expect(generateAlias(host, options)).resolves.toEqual(alias)
       expect(fetch).toHaveBeenNthCalledWith(
@@ -200,7 +221,7 @@ describe("Mailcow client", () => {
         .mocked(fetch)
         .mockResolvedValueOnce(apiResponse({}))
         .mockResolvedValueOnce(apiResponse([{ type: "success" }]))
-        .mockResolvedValueOnce(apiResponse([alias]))
+        .mockResolvedValueOnce(apiResponse([aliasResponse]))
 
       await expect(generateAlias(host, options)).resolves.toEqual(alias)
     })
@@ -221,8 +242,13 @@ describe("Mailcow client", () => {
 
     it.each([
       { aliases: [] },
-      { aliases: [alias, { ...alias, address: "another.words@example.com" }] },
-      { aliases: [{ ...alias, address: "random.words@another.com" }] }
+      {
+        aliases: [
+          aliasResponse,
+          { ...aliasResponse, address: "another.words@example.com" }
+        ]
+      },
+      { aliases: [{ ...aliasResponse, address: "random.words@another.com" }] }
     ])(
       "rejects a missing or ambiguous created alias: $aliases",
       async ({ aliases }) => {

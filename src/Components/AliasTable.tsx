@@ -8,7 +8,7 @@ import {
 import { type Dispatch, type SetStateAction, useState } from "react"
 import { Settings as SettingsIcon } from "tabler-icons-react"
 
-import type { Alias, Settings } from "~utils"
+import type { MailcowAlias } from "~mailcow"
 
 import { AliasRow } from "./AliasRow"
 
@@ -35,12 +35,12 @@ const useStyles = createStyles((theme) => ({
 }))
 
 interface AliasTableProps {
-  settings: Settings
-  aliases: Alias[]
-  setAliases: Dispatch<SetStateAction<Alias[]>>
+  host: string
+  aliases: MailcowAlias[]
+  setAliases: Dispatch<SetStateAction<MailcowAlias[]>>
 }
 //TODO possibily cache stuff
-export function AliasTable({ settings, aliases, setAliases }: AliasTableProps) {
+export function AliasTable({ host, aliases, setAliases }: AliasTableProps) {
   const [scrolled, setScrolled] = useState(false)
 
   const { classes, cx } = useStyles()
@@ -72,15 +72,19 @@ export function AliasTable({ settings, aliases, setAliases }: AliasTableProps) {
           </tr>
         </thead>
         <tbody>
+          {!aliases.length && (
+            <tr>
+              <td colSpan={4}>No aliases found for this mailbox.</td>
+            </tr>
+          )}
           {/* TODO show current website aliases on top */}
-          {aliases
-            .sort((a, b) => b.created - a.created)
-            .map((alias) => (
+          {[...aliases]
+            .sort((a, b) => b.created.getTime() - a.created.getTime()) .map((alias) => (
               <AliasRow
-                settings={settings}
+                host={host}
                 alias={alias}
                 setAliases={setAliases}
-                key={alias.id.toString()}
+                key={alias.address}
               />
             ))}
         </tbody>
