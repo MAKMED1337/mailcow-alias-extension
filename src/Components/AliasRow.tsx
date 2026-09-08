@@ -43,6 +43,10 @@ export function AliasRow({ host, alias, setAliases }: AliasRowProps) {
       </td>
 
       <td>
+        <Text>{alias.description || "—"}</Text>
+      </td>
+
+      <td>
         <Text strikethrough={!active} c={active ? "" : "dimmed"}>
           {alias.goto}
         </Text>

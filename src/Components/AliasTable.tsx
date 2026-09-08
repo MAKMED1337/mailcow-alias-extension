@@ -56,6 +56,7 @@ export function AliasTable({ host, aliases, setAliases }: AliasTableProps) {
         <thead className={cx(classes.header, { [classes.scrolled]: scrolled })}>
           <tr>
             <th>Alias</th>
+            <th>Description</th>
             <th>Target</th>
             <th>Created</th>
             <th style={{ float: "right" }}>
@@ -74,7 +75,7 @@ export function AliasTable({ host, aliases, setAliases }: AliasTableProps) {
         <tbody>
           {!aliases.length && (
             <tr>
-              <td colSpan={4}>No aliases found for this mailbox.</td>
+              <td colSpan={5}>No aliases found for this mailbox.</td>
             </tr>
           )}
           {/* TODO show current website aliases on top */}
