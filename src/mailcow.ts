@@ -105,6 +105,14 @@ export interface CreateAliasOptions {
   permanent?: boolean
 }
 
+export function getAliasDurationOptions(
+  validityHours?: number
+): Pick<CreateAliasOptions, "permanent" | "validity"> {
+  return validityHours === undefined
+    ? { permanent: true }
+    : { permanent: false, validity: validityHours }
+}
+
 export async function fetchAliases(host: string): Promise<MailcowAlias[]> {
   const data = await mailcowJson<
     MailcowAliasResponse[] | Record<string, never>
@@ -141,8 +149,9 @@ export async function fetchAliases(host: string): Promise<MailcowAlias[]> {
 
 export async function generateAlias(
   host: string,
-  { domain, description, validity, permanent }: CreateAliasOptions
+  options: CreateAliasOptions
 ): Promise<MailcowAlias> {
+  const { domain, description } = options
   const previousAddresses = new Set(
     (await fetchAliases(host)).map((alias) => alias.address)
   )
@@ -152,7 +161,7 @@ export async function generateAlias(
     "/api/v1/add/time_limited_alias",
     {
       method: "POST",
-      body: JSON.stringify({ domain, description, validity, permanent })
+      body: JSON.stringify(options)
     }
   )
 

@@ -1,14 +1,15 @@
-import { MailcowSessionError, generateAlias } from "~mailcow"
-import type { Settings } from "~settings"
+import {
+  MailcowSessionError,
+  generateAlias,
+  getAliasDurationOptions
+} from "~mailcow"
+import { DEFAULT_SETTINGS, type Settings } from "~settings"
 import { extensionStorage } from "~storage"
 
 chrome.runtime.onInstalled.addListener(async (details) => {
   if (details.reason !== "install") return
 
-  await extensionStorage.set("settings", {
-    host: "",
-    aliasDomain: null
-  } satisfies Settings)
+  await extensionStorage.set("settings", DEFAULT_SETTINGS)
   await extensionStorage.set("initialSetup", true)
   chrome.runtime.openOptionsPage()
 })
@@ -36,7 +37,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     const alias = await generateAlias(settings.host, {
       domain: settings.aliasDomain,
       description: site.hostname,
-      permanent: true
+      ...getAliasDurationOptions(settings.aliasValidityHours)
     })
 
     // Copy in the originating tab, even if the active tab changed while loading.

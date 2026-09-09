@@ -136,6 +136,33 @@ describe("user-session setup", () => {
     )
   })
 
+  it.each([
+    { selected: "24", hours: 24 },
+    { selected: "permanent", hours: undefined }
+  ])("saves duration $selected", async ({ selected, hours }) => {
+    mockSettings.aliasValidityHours = 168
+    await render()
+    const select = container.querySelector("select")!
+    expect(select.value).toBe("168")
+    expect(container.textContent).toContain("All changes saved")
+
+    await act(async () => {
+      select.value = selected
+      Simulate.change(select)
+    })
+    expect(container.textContent).toContain("Unsaved changes")
+    await act(async () => button("Save & Test Mailcow Session").click())
+
+    expect(mockUpdateSettings).toHaveBeenCalledWith({
+      ...mockSettings,
+      aliasValidityHours: hours
+    })
+    if (hours === undefined)
+      expect(mockUpdateSettings.mock.calls[0][0]).not.toHaveProperty(
+        "aliasValidityHours"
+      )
+  })
+
   it("clears the detected account when the host changes", async () => {
     await render()
     await act(async () => button("Save & Test Mailcow Session").click())

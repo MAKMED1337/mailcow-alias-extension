@@ -15,10 +15,11 @@ import {
   type MailcowAlias,
   MailcowSessionError,
   fetchAliases,
-  generateAlias
+  generateAlias,
+  getAliasDurationOptions
 } from "~mailcow"
 import { ThemeProvider } from "~theme"
-import type { Settings } from "~settings"
+import { DEFAULT_SETTINGS, type Settings } from "~settings"
 import { extensionStorage } from "~storage"
 
 export default function IndexPopup() {
@@ -31,13 +32,15 @@ export default function IndexPopup() {
   const currentHost = useRef<string>()
 
   // initialize as loading and then set to the actual value
-  const [settings] = useStorage<Settings | "loading">(
+  const [storedSettings] = useStorage<Settings | "loading">(
     { key: "settings", instance: extensionStorage },
     "loading"
   )
 
-  const host = settings !== "loading" ? settings?.host : undefined
-  const aliasDomain = settings !== "loading" ? settings?.aliasDomain : undefined
+  const settingsLoading = storedSettings === "loading"
+  const { host, aliasDomain, aliasValidityHours } = settingsLoading
+    ? DEFAULT_SETTINGS
+    : storedSettings ?? DEFAULT_SETTINGS
 
   useEffect(() => {
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
@@ -94,7 +97,7 @@ export default function IndexPopup() {
         description: trimmedNote
           ? `${siteHostname} - ${trimmedNote}`
           : siteHostname,
-        permanent: true
+        ...getAliasDurationOptions(aliasValidityHours)
       })
       if (currentHost.current !== host) return
       setAliases((aliases) => [alias, ...aliases])
@@ -132,7 +135,7 @@ export default function IndexPopup() {
   return (
     <ThemeProvider>
       <Skeleton
-        visible={settings === "loading" || loading}
+        visible={settingsLoading || loading}
         sx={{ minWidth: "600px", minHeight: "300px" }}>
         {error ? (
           <Alert

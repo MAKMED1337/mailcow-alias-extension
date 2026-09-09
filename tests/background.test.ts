@@ -67,6 +67,9 @@ describe("user-session alias generation", () => {
       description: "shop.example.org",
       permanent: true
     })
+    expect(jest.mocked(generateAlias).mock.calls[0][1]).not.toHaveProperty(
+      "validity"
+    )
     expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(
       42,
       { message: "copyText", textToCopy: "random.words@example.com" },
@@ -81,6 +84,18 @@ describe("user-session alias generation", () => {
 
     expect(chrome.tabs.create).toHaveBeenCalledWith({ url: settings.host })
     expect(chrome.tabs.sendMessage).not.toHaveBeenCalled()
+  })
+
+  it.each([1, 24, 87600])("creates an alias valid for %i hours", async (hours) => {
+    mockGet.mockResolvedValueOnce({ ...settings, aliasValidityHours: hours })
+    await onClicked(info, tab)
+
+    expect(generateAlias).toHaveBeenCalledWith(settings.host, {
+      domain: settings.aliasDomain,
+      description: "shop.example.org",
+      validity: hours,
+      permanent: false
+    })
   })
 
   it("reports message delivery errors from the browser callback", async () => {

@@ -22,10 +22,11 @@ import IndexPopup from "~popup"
 import type { Settings } from "~settings"
 
 let mockSettings: Partial<Settings>
+let mockSettingsLoading: boolean
 let mockSiteUrl: string | undefined
 const mockWriteText = jest.fn<(text: string) => Promise<void>>()
 jest.mock("@plasmohq/storage/hook", () => ({
-  useStorage: () => [mockSettings]
+  useStorage: () => [mockSettingsLoading ? "loading" : mockSettings]
 }))
 jest.mock("~storage", () => ({ extensionStorage: {} }))
 jest.mock("~theme", () => ({
@@ -63,6 +64,7 @@ describe("user alias popup", () => {
       }
     })
     mockSettings = { host, aliasDomain: "example.com" }
+    mockSettingsLoading = false
     mockSiteUrl = "https://shop.example.org/products?item=1"
     Object.assign(chrome.tabs, {
       query: jest.fn(
@@ -157,6 +159,9 @@ describe("user alias popup", () => {
       description,
       permanent: true
     })
+    expect(jest.mocked(generateAlias).mock.calls[0][1]).not.toHaveProperty(
+      "validity"
+    )
     expect(container.textContent).toContain(createdAlias.address)
     expect(container.textContent).toContain(description)
     expect(container.textContent).toContain(alias.address)
@@ -169,6 +174,21 @@ describe("user alias popup", () => {
       })
     )
     expect(generateButton().disabled).toBe(false)
+  })
+
+  it("creates an alias with the configured duration", async () => {
+    mockSettings.aliasValidityHours = 24
+    await render()
+    await act(async () => generateButton().click())
+
+    expect(generateAlias).toHaveBeenCalledWith(host, {
+      domain: "example.com",
+      description: "shop.example.org",
+      validity: 24,
+      permanent: false
+    })
+    expect(container.textContent).toContain(createdAlias.address)
+    expect(mockWriteText).toHaveBeenCalledWith(createdAlias.address)
   })
 
   it.each([
@@ -258,8 +278,19 @@ describe("user alias popup", () => {
     expect(generateButton().disabled).toBe(false)
   })
 
-  it("opens setup when there is no host", async () => {
-    mockSettings = {}
+  it("waits for settings before fetching aliases", async () => {
+    mockSettingsLoading = true
+    await render()
+    expect(fetchAliases).not.toHaveBeenCalled()
+
+    mockSettingsLoading = false
+    await render()
+    expect(fetchAliases).toHaveBeenCalledWith(host)
+    expect(container.textContent).toContain(alias.address)
+  })
+
+  it.each([undefined, {}])("opens setup for %p", async (settings) => {
+    mockSettings = settings
     await render()
 
     expect(fetchAliases).not.toHaveBeenCalled()

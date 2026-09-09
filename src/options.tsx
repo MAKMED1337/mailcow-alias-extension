@@ -3,6 +3,7 @@ import {
   Card,
   Group,
   Modal,
+  NativeSelect,
   Skeleton,
   Text,
   TextInput,
@@ -13,12 +14,22 @@ import { useEffect, useState } from "react"
 
 import { useStorage } from "@plasmohq/storage/hook"
 import { type MailcowAccount, detectMailcowAccount, fetchAliases } from "~mailcow"
-import type { Settings } from "~settings"
+import { DEFAULT_SETTINGS, type Settings } from "~settings"
 import { extensionStorage } from "~storage"
 import { ThemeProvider } from "~theme"
 
 const DOMAIN_REGEX =
   /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$/
+
+const DURATION_OPTIONS = [
+  { value: "permanent", label: "Permanent" },
+  { value: "1", label: "1 hour" },
+  { value: "24", label: "1 day" },
+  { value: "168", label: "1 week" },
+  { value: "744", label: "31 days" },
+  { value: "8760", label: "1 year" },
+  { value: "87600", label: "10 years" }
+]
 
 function normalizeHost(value: string): string | null {
   try {
@@ -43,10 +54,14 @@ const useStyles = createStyles((theme) => ({
 
 export default function IndexOptions() {
   const { classes } = useStyles()
-  const [settings, updateSettings] = useStorage<Settings | "loading">(
+  const [storedSettings, updateSettings] = useStorage<Settings | "loading">(
     { key: "settings", instance: extensionStorage },
     "loading"
   )
+  const settingsLoading = storedSettings === "loading"
+  const settings = settingsLoading
+    ? DEFAULT_SETTINGS
+    : storedSettings ?? DEFAULT_SETTINGS
   const [initialSetup, setInitialSetup] = useStorage<boolean>(
     { key: "initialSetup", instance: extensionStorage },
     false
@@ -55,11 +70,12 @@ export default function IndexOptions() {
   const [account, setAccount] = useState<MailcowAccount>()
   const [host, setHost] = useState("")
   const [aliasDomain, setAliasDomain] = useState("")
+  const [aliasValidityHours, setAliasValidityHours] = useState<number>()
 
   useEffect(() => {
-    if (settings === "loading") return
-    setHost(settings?.host ?? "")
-    setAliasDomain(settings?.aliasDomain ?? "")
+    setHost(settings.host ?? "")
+    setAliasDomain(settings.aliasDomain ?? "")
+    setAliasValidityHours(settings.aliasValidityHours)
   }, [settings])
 
   const normalizedHost = normalizeHost(host)
@@ -68,9 +84,10 @@ export default function IndexOptions() {
     normalizedHost !== null &&
     (normalizedAliasDomain === "" || DOMAIN_REGEX.test(normalizedAliasDomain))
   const changesSaved =
-    settings !== "loading" &&
-    settings?.host === normalizedHost &&
-    settings?.aliasDomain === normalizedAliasDomain
+    !settingsLoading &&
+    settings.host === normalizedHost &&
+    settings.aliasDomain === normalizedAliasDomain &&
+    settings.aliasValidityHours === aliasValidityHours
 
   useEffect(() => setAccount(undefined), [normalizedHost])
 
@@ -105,14 +122,14 @@ export default function IndexOptions() {
         p="xl"
         m="lg"
         sx={{ backgroundColor: "dark.7" }}>
-        <Skeleton visible={settings === "loading"}>
+        <Skeleton visible={settingsLoading}>
           <Group position="apart">
             <div>
               <Text size="lg" sx={{ lineHeight: 1 }} weight={700}>
                 Extension Configuration
               </Text>
               <Text size="xs" color="dimmed" mt={3} mb="xl">
-                Generate permanent aliases for your signed-in Mailcow mailbox
+                Generate aliases for your signed-in Mailcow mailbox
               </Text>
             </div>
             <Text
@@ -168,6 +185,29 @@ export default function IndexOptions() {
 
           <Group position="apart" noWrap spacing="xl" className={classes.item}>
             <div>
+              <Text>Default Alias Duration</Text>
+              <Text size="xs" color="dimmed">
+                How long newly generated aliases remain active
+              </Text>
+            </div>
+            <NativeSelect
+              aria-label="Default Alias Duration"
+              data={DURATION_OPTIONS}
+              value={aliasValidityHours?.toString() ?? "permanent"}
+              onChange={(event) => {
+                const value = event.currentTarget.value
+                setAliasValidityHours(
+                  value === "permanent" ? undefined : Number(value)
+                )
+              }}
+              disabled={loading}
+              size="md"
+              sx={{ width: "30%" }}
+            />
+          </Group>
+
+          <Group position="apart" noWrap spacing="xl" className={classes.item}>
+            <div>
               <Text>Mailcow Account</Text>
               <Text size="xs" color="dimmed">
                 Detected when you save and test the session
@@ -205,7 +245,7 @@ export default function IndexOptions() {
               size="xl"
               fullWidth
               loading={loading}
-              disabled={loading || settings === "loading" || !formValid}
+              disabled={loading || settingsLoading || !formValid}
               onClick={async () => {
                 if (!normalizedHost || !formValid || loading) return
                 setLoading(true)
@@ -216,10 +256,13 @@ export default function IndexOptions() {
                   if (!DOMAIN_REGEX.test(domain))
                     throw new Error("Mailcow returned an invalid mailbox domain")
                   await fetchAliases(normalizedHost)
-                  await updateSettings({
+                  const updatedSettings: Settings = {
                     host: normalizedHost,
                     aliasDomain: domain
-                  })
+                  }
+                  if (aliasValidityHours !== undefined)
+                    updatedSettings.aliasValidityHours = aliasValidityHours
+                  await updateSettings(updatedSettings)
                   setAliasDomain(domain)
                   setAccount(account)
                   notifications.show({
