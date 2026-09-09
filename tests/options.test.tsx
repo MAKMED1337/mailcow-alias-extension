@@ -9,9 +9,9 @@ import {
 import { notifications } from "@mantine/notifications"
 import type { PropsWithChildren } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { act } from "react-dom/test-utils"
+import { Simulate, act } from "react-dom/test-utils"
 
-import { MailcowSessionError, fetchAliases } from "~mailcow"
+import { MailcowSessionError, detectMailcowAccount, fetchAliases } from "~mailcow"
 import IndexOptions from "~options"
 import type { Settings } from "~settings"
 
@@ -27,6 +27,7 @@ jest.mock("~theme", () => ({
 }))
 jest.mock("~mailcow", () => ({
   ...jest.requireActual<typeof import("~mailcow")>("~mailcow"),
+  detectMailcowAccount: jest.fn(),
   fetchAliases: jest.fn()
 }))
 
@@ -41,6 +42,10 @@ describe("user-session setup", () => {
       aliasDomain: "example.com"
     }
     mockUpdateSettings.mockReset().mockResolvedValue(undefined)
+    jest.mocked(detectMailcowAccount).mockReset().mockResolvedValue({
+      username: "user@example.com",
+      primaryDomain: "example.com"
+    })
     jest.mocked(fetchAliases).mockReset().mockResolvedValue([])
     jest.spyOn(notifications, "show").mockImplementation(() => {})
     jest.mocked(chrome.tabs.create).mockClear()
@@ -66,23 +71,81 @@ describe("user-session setup", () => {
     )!
   }
 
+  function input(label: string) {
+    return container.querySelector<HTMLInputElement>(
+      `input[aria-label="${label}"]`
+    )!
+  }
+
   it("checks the session and saves normalized host and domain", async () => {
     mockSettings = {
       host: "https://MAIL.example.com/user",
-      aliasDomain: " EXAMPLE.COM "
+      aliasDomain: " ALIASES.EXAMPLE.NET "
     }
     await render()
-    expect(container.querySelectorAll("input")).toHaveLength(2)
     await act(async () => button("Save & Test Mailcow Session").click())
 
+    expect(detectMailcowAccount).toHaveBeenCalledWith("https://mail.example.com")
     expect(fetchAliases).toHaveBeenCalledWith("https://mail.example.com")
     expect(mockUpdateSettings).toHaveBeenCalledWith({
       host: "https://mail.example.com",
-      aliasDomain: "example.com"
+      aliasDomain: "aliases.example.net"
     })
+    expect(input("Mailcow Account").value).toBe("user@example.com")
+    expect(input("Mailcow Account").readOnly).toBe(true)
     expect(notifications.show).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Connected", color: "green" })
+      expect.objectContaining({
+        title: "Connected",
+        message: "Signed in as user@example.com",
+        color: "green"
+      })
     )
+  })
+
+  it.each([null, "", "   "])(
+    "fills an empty alias domain from the signed-in mailbox: %p",
+    async (aliasDomain) => {
+      mockSettings = { host: "https://mail.example.com", aliasDomain }
+      await render()
+      expect(button("Save & Test Mailcow Session").disabled).toBe(false)
+      expect(container.textContent).not.toContain("Invalid domain")
+      await act(async () => button("Save & Test Mailcow Session").click())
+
+      expect(mockUpdateSettings).toHaveBeenCalledWith({
+        host: "https://mail.example.com",
+        aliasDomain: "example.com"
+      })
+      expect(input("Alias Domain").value).toBe("example.com")
+      expect(input("Mailcow Account").value).toBe("user@example.com")
+    }
+  )
+
+  it("keeps settings when the mailbox cannot be detected", async () => {
+    jest
+      .mocked(detectMailcowAccount)
+      .mockRejectedValueOnce(new MailcowSessionError())
+    await render()
+    await act(async () => button("Save & Test Mailcow Session").click())
+
+    expect(fetchAliases).not.toHaveBeenCalled()
+    expect(mockUpdateSettings).not.toHaveBeenCalled()
+    expect(input("Mailcow Account").value).toBe("")
+    expect(button("Save & Test Mailcow Session").disabled).toBe(false)
+    expect(notifications.show).toHaveBeenCalledWith(
+      expect.objectContaining({ color: "red" })
+    )
+  })
+
+  it("clears the detected account when the host changes", async () => {
+    await render()
+    await act(async () => button("Save & Test Mailcow Session").click())
+    expect(input("Mailcow Account").value).toBe("user@example.com")
+
+    await act(async () => {
+      input("Host").value = "https://other.example.com"
+      Simulate.change(input("Host"))
+    })
+    expect(input("Mailcow Account").value).toBe("")
   })
 
   it("allows login and retry after an expired session without saving failed settings", async () => {
@@ -91,6 +154,7 @@ describe("user-session setup", () => {
     await act(async () => button("Save & Test Mailcow Session").click())
 
     expect(mockUpdateSettings).not.toHaveBeenCalled()
+    expect(input("Mailcow Account").value).toBe("")
     expect(notifications.show).toHaveBeenCalledWith(
       expect.objectContaining({
         message: "Your Mailcow session has expired. Sign in again.",
@@ -108,11 +172,12 @@ describe("user-session setup", () => {
   it.each([
     { host: "", aliasDomain: "example.com" },
     { host: "javascript:alert(1)", aliasDomain: "example.com" },
-    { host: "https://mail.example.com", aliasDomain: null }
-  ])("requires a host and alias domain before saving: %p", async (settings) => {
+    { host: "https://mail.example.com", aliasDomain: "invalid domain" }
+  ])("rejects invalid host or alias-domain input: %p", async (settings) => {
     mockSettings = settings
     await render()
     expect(button("Save & Test Mailcow Session").disabled).toBe(true)
+    expect(detectMailcowAccount).not.toHaveBeenCalled()
     expect(fetchAliases).not.toHaveBeenCalled()
   })
 })

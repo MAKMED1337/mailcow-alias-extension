@@ -5,10 +5,11 @@ export class MailcowSessionError extends Error {
   }
 }
 
-// Use the browser's existing Mailcow login for user-scoped API endpoints.
-export async function mailcowFetch<T>(
+// Use the browser's existing Mailcow login for user-scoped requests.
+async function mailcowRequest<T>(
   host: string,
   path: string,
+  readResponse: (response: Response) => Promise<T>,
   init: RequestInit = {}
 ): Promise<T> {
   const controller = new AbortController()
@@ -36,14 +37,50 @@ export async function mailcowFetch<T>(
     if (!response.ok)
       throw new Error(`Mailcow returned HTTP ${response.status}`)
 
-    const contentType = response.headers.get("content-type") ?? ""
-    if (!contentType.includes("application/json"))
-      throw new MailcowSessionError()
-
-    return await response.json()
+    return await readResponse(response)
   } finally {
     clearTimeout(timeoutId)
   }
+}
+
+export function mailcowJson<T>(
+  host: string,
+  path: string,
+  init: RequestInit = {}
+): Promise<T> {
+  return mailcowRequest<T>(
+    host,
+    path,
+    async (response) => {
+      const contentType = response.headers.get("content-type") ?? ""
+      if (!contentType.includes("application/json"))
+        throw new MailcowSessionError()
+
+      return response.json()
+    },
+    init
+  )
+}
+
+export interface MailcowAccount {
+  username: string
+  primaryDomain: string
+}
+
+export async function detectMailcowAccount(
+  host: string
+): Promise<MailcowAccount> {
+  const html = await mailcowRequest(host, "/user", (response) => response.text())
+  const document = new DOMParser().parseFromString(html, "text/html")
+  // The first text node excludes the administrator's name during delegated login.
+  const username = document
+    .querySelector("b.username-lia")
+    ?.firstChild?.textContent?.trim()
+  const separator = username?.lastIndexOf("@") ?? -1
+  if (!username || separator < 1 || separator === username.length - 1)
+    throw new MailcowSessionError()
+
+  return { username, primaryDomain: username.slice(separator + 1).toLowerCase() }
 }
 
 export interface MailcowAlias {
@@ -69,7 +106,7 @@ export interface CreateAliasOptions {
 }
 
 export async function fetchAliases(host: string): Promise<MailcowAlias[]> {
-  const data = await mailcowFetch<
+  const data = await mailcowJson<
     MailcowAliasResponse[] | Record<string, never>
   >(host, "/api/v1/get/time_limited_aliases")
 
@@ -110,7 +147,7 @@ export async function generateAlias(
     (await fetchAliases(host)).map((alias) => alias.address)
   )
 
-  const data = await mailcowFetch<{ type: string }[]>(
+  const data = await mailcowJson<{ type: string }[]>(
     host,
     "/api/v1/add/time_limited_alias",
     {
@@ -139,7 +176,7 @@ export async function deleteAlias(
   host: string,
   address: string
 ): Promise<boolean> {
-  const data = await mailcowFetch<{ type: string }[]>(
+  const data = await mailcowJson<{ type: string }[]>(
     host,
     "/api/v1/delete/time_limited_alias",
     { method: "POST", body: JSON.stringify([address]) }

@@ -12,7 +12,7 @@ import { notifications } from "@mantine/notifications"
 import { useEffect, useState } from "react"
 
 import { useStorage } from "@plasmohq/storage/hook"
-import { fetchAliases } from "~mailcow"
+import { type MailcowAccount, detectMailcowAccount, fetchAliases } from "~mailcow"
 import type { Settings } from "~settings"
 import { extensionStorage } from "~storage"
 import { ThemeProvider } from "~theme"
@@ -52,6 +52,7 @@ export default function IndexOptions() {
     false
   )
   const [loading, setLoading] = useState(false)
+  const [account, setAccount] = useState<MailcowAccount>()
   const [host, setHost] = useState("")
   const [aliasDomain, setAliasDomain] = useState("")
 
@@ -64,11 +65,14 @@ export default function IndexOptions() {
   const normalizedHost = normalizeHost(host)
   const normalizedAliasDomain = aliasDomain.trim().toLowerCase()
   const formValid =
-    normalizedHost !== null && DOMAIN_REGEX.test(normalizedAliasDomain)
+    normalizedHost !== null &&
+    (normalizedAliasDomain === "" || DOMAIN_REGEX.test(normalizedAliasDomain))
   const changesSaved =
     settings !== "loading" &&
     settings?.host === normalizedHost &&
     settings?.aliasDomain === normalizedAliasDomain
+
+  useEffect(() => setAccount(undefined), [normalizedHost])
 
   return (
     <ThemeProvider>
@@ -142,7 +146,7 @@ export default function IndexOptions() {
             <div>
               <Text>Alias Domain</Text>
               <Text size="xs" color="dimmed">
-                A domain allowed for your mailbox's aliases
+                Optional; leave blank to use your mailbox's domain
               </Text>
             </div>
             <TextInput
@@ -150,12 +154,30 @@ export default function IndexOptions() {
               value={aliasDomain}
               onChange={(event) => setAliasDomain(event.currentTarget.value)}
               error={
-                aliasDomain === "" || DOMAIN_REGEX.test(normalizedAliasDomain)
+                normalizedAliasDomain === "" ||
+                DOMAIN_REGEX.test(normalizedAliasDomain)
                   ? null
                   : "Invalid domain"
               }
               placeholder="example.com"
               disabled={loading}
+              size="md"
+              sx={{ width: "30%" }}
+            />
+          </Group>
+
+          <Group position="apart" noWrap spacing="xl" className={classes.item}>
+            <div>
+              <Text>Mailcow Account</Text>
+              <Text size="xs" color="dimmed">
+                Detected when you save and test the session
+              </Text>
+            </div>
+            <TextInput
+              aria-label="Mailcow Account"
+              value={account?.username ?? ""}
+              placeholder="Not checked yet"
+              readOnly
               size="md"
               sx={{ width: "30%" }}
             />
@@ -183,19 +205,26 @@ export default function IndexOptions() {
               size="xl"
               fullWidth
               loading={loading}
-              disabled={settings === "loading" || !formValid}
+              disabled={loading || settings === "loading" || !formValid}
               onClick={async () => {
-                if (!normalizedHost || !formValid) return
+                if (!normalizedHost || !formValid || loading) return
                 setLoading(true)
+                setAccount(undefined)
                 try {
+                  const account = await detectMailcowAccount(normalizedHost)
+                  const domain = normalizedAliasDomain || account.primaryDomain
+                  if (!DOMAIN_REGEX.test(domain))
+                    throw new Error("Mailcow returned an invalid mailbox domain")
                   await fetchAliases(normalizedHost)
                   await updateSettings({
                     host: normalizedHost,
-                    aliasDomain: normalizedAliasDomain
+                    aliasDomain: domain
                   })
+                  setAliasDomain(domain)
+                  setAccount(account)
                   notifications.show({
                     title: "Connected",
-                    message: "Mailcow session checked and settings saved",
+                    message: `Signed in as ${account.username}`,
                     color: "green"
                   })
                 } catch (error) {

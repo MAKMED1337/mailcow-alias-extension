@@ -8,7 +8,7 @@ A Chrome & Firefox extension for creating aliases for your signed-in Mailcow mai
 
 ## Usage
 
-Sign in to your Mailcow mailbox in the same browser. In the extension options, enter your Mailcow host and an allowed alias domain, then click "Save & Test Mailcow Session". Your mailbox must have Mailcow's spam-alias permission enabled; no administrator API key is needed.
+Sign in to your Mailcow mailbox in the same browser. In the extension options, enter your Mailcow host, then click "Save & Test Mailcow Session" to detect your signed-in mailbox. Leave the alias domain blank to use that mailbox's domain, or enter another allowed alias domain. Your mailbox must have Mailcow's spam-alias permission enabled; no administrator API key is needed.
 
 Create permanent aliases by right-clicking on a web page and selecting "Generate Alias". The address is copied to your clipboard and forwards to the signed-in mailbox. The popup also lets you generate an alias for the current website with an optional description, list your mailbox's spam aliases, and copy or delete them. If your session expires, sign in to Mailcow again.
 

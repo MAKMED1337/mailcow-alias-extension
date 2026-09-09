@@ -11,9 +11,10 @@ import {
   type MailcowAlias,
   MailcowSessionError,
   deleteAlias,
+  detectMailcowAccount,
   fetchAliases,
   generateAlias,
-  mailcowFetch
+  mailcowJson
 } from "~mailcow"
 
 const host = "https://mail.example.com"
@@ -50,7 +51,7 @@ describe("Mailcow client", () => {
   it("uses session cookies without an API key and accepts a trailing slash", async () => {
     jest.mocked(fetch).mockResolvedValueOnce(jsonResponse())
 
-    await expect(mailcowFetch(`${host}/`, path)).resolves.toEqual([])
+    await expect(mailcowJson(`${host}/`, path)).resolves.toEqual([])
     expect(fetch).toHaveBeenCalledWith(
       `${host}${path}`,
       expect.objectContaining({ credentials: "include" })
@@ -63,7 +64,7 @@ describe("Mailcow client", () => {
     jest.mocked(fetch).mockResolvedValueOnce(jsonResponse())
     const body = JSON.stringify({ domain: "example.com" })
 
-    await mailcowFetch(host, "/api/v1/add/time_limited_alias", {
+    await mailcowJson(host, "/api/v1/add/time_limited_alias", {
       method: "POST",
       body,
       headers: new Headers({ Accept: "application/json" })
@@ -84,7 +85,7 @@ describe("Mailcow client", () => {
   ])("reports an expired session for %p", async (response) => {
     jest.mocked(fetch).mockResolvedValueOnce(jsonResponse(response))
 
-    await expect(mailcowFetch(host, path)).rejects.toBeInstanceOf(
+    await expect(mailcowJson(host, path)).rejects.toBeInstanceOf(
       MailcowSessionError
     )
   })
@@ -94,7 +95,7 @@ describe("Mailcow client", () => {
       .mocked(fetch)
       .mockResolvedValueOnce(jsonResponse({ ok: false, status: 500 }))
 
-    await expect(mailcowFetch(host, path)).rejects.toThrow(
+    await expect(mailcowJson(host, path)).rejects.toThrow(
       "Mailcow returned HTTP 500"
     )
   })
@@ -103,24 +104,66 @@ describe("Mailcow client", () => {
     const error = new TypeError("Failed to fetch")
     jest.mocked(fetch).mockRejectedValueOnce(error)
 
-    await expect(mailcowFetch(host, path)).rejects.toBe(error)
+    await expect(mailcowJson(host, path)).rejects.toBe(error)
   })
 
-  it("aborts a stalled response body after ten seconds", async () => {
-    const error = new DOMException("The operation was aborted", "AbortError")
-    jest.mocked(fetch).mockImplementationOnce(async (_url, init) =>
-      jsonResponse({
-        json: () =>
-          new Promise((_resolve, reject) => {
+  it.each(["JSON", "HTML"])(
+    "aborts a stalled %s response body after ten seconds",
+    async (format) => {
+      const error = new DOMException("The operation was aborted", "AbortError")
+      jest.mocked(fetch).mockImplementationOnce(async (_url, init) => {
+        const readBody = () =>
+          new Promise<never>((_resolve, reject) => {
             init!.signal!.addEventListener("abort", () => reject(error))
           })
+        return jsonResponse({ json: readBody, text: readBody })
       })
-    )
 
-    const result = expect(mailcowFetch(host, path)).rejects.toBe(error)
-    await jest.advanceTimersByTimeAsync(10000)
-    await result
-    expect(jest.mocked(fetch).mock.calls[0][1]?.signal?.aborted).toBe(true)
+      const request = format === "JSON"
+        ? mailcowJson(host, path)
+        : detectMailcowAccount(host)
+      const result = expect(request).rejects.toBe(error)
+      await jest.advanceTimersByTimeAsync(10000)
+      await result
+      expect(jest.mocked(fetch).mock.calls[0][1]?.signal?.aborted).toBe(true)
+    }
+  )
+
+  describe("mailbox detection", () => {
+    it.each([
+      '<b class="username-lia"> user&amp;tag@Example.com </b>',
+      "<b id='account' class='extra username-lia'>user&amp;tag@Example.com <span>(admin)</span></b>"
+    ])("reads the mailbox from the user-page header: %s", async (html) => {
+      jest.mocked(fetch).mockResolvedValueOnce(
+        jsonResponse({
+          headers: new Headers({ "Content-Type": "text/html" }),
+          text: async () => html
+        })
+      )
+
+      await expect(detectMailcowAccount(host)).resolves.toEqual({
+        username: "user&tag@Example.com",
+        primaryDomain: "example.com"
+      })
+      expect(fetch).toHaveBeenCalledWith(
+        `${host}/user`,
+        expect.objectContaining({ credentials: "include" })
+      )
+    })
+
+    it.each([
+      '<form><input name="login_user" /></form>',
+      '<b class="username-lia">admin</b>',
+      '<b class="username-lia">user@</b>'
+    ])("requires a signed-in mailbox: %s", async (html) => {
+      jest.mocked(fetch).mockResolvedValueOnce(
+        jsonResponse({ text: async () => html })
+      )
+
+      await expect(detectMailcowAccount(host)).rejects.toBeInstanceOf(
+        MailcowSessionError
+      )
+    })
   })
 
   describe("user aliases", () => {
