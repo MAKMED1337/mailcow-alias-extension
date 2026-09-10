@@ -3,6 +3,7 @@ import { useCallback, useLayoutEffect, useState } from "react"
 import { type MailcowAlias, fetchAliases } from "~mailcow"
 import type { Settings } from "~settings"
 import { useAliasCreation } from "~useAliasCreation"
+import { useAliasDeletion } from "~useAliasDeletion"
 
 export function useAliases(settings: Settings, ready: boolean) {
   const [aliases, setAliases] = useState<MailcowAlias[]>([])
@@ -41,5 +42,10 @@ export function useAliases(settings: Settings, ready: boolean) {
   }, [])
   const creation = useAliasCreation(settings, ready, loading, addAlias)
 
-  return { aliases, setAliases, loading, error, ...creation }
+  const removeFromList = useCallback((address: string) => {
+    setAliases((aliases) => aliases.filter((alias) => alias.address !== address))
+  }, [])
+  const deletion = useAliasDeletion(settings.host, ready, removeFromList)
+
+  return { aliases, loading, error, ...creation, ...deletion }
 }

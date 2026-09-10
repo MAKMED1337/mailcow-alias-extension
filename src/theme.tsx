@@ -1,13 +1,8 @@
 import { MantineProvider } from "@mantine/core"
-import type { EmotionCache } from "@mantine/core"
 import { Notifications } from "@mantine/notifications"
 import type { PropsWithChildren } from "react"
 
-interface Props extends PropsWithChildren {
-  emotionCache?: EmotionCache
-}
-
-export function ThemeProvider({ emotionCache, children }: Props) {
+export function ThemeProvider({ children }: PropsWithChildren) {
   return (
     <MantineProvider
       withGlobalStyles
@@ -29,8 +24,7 @@ export function ThemeProvider({ emotionCache, children }: Props) {
           ]
         },
         primaryColor: "moo"
-      }}
-      emotionCache={emotionCache}>
+      }}>
       <Notifications />
       {children}
     </MantineProvider>

@@ -517,4 +517,89 @@ describe("user alias popup", () => {
     expect(container.textContent).not.toContain(alias.address)
   })
 
+  it.each(["success", "failure"])(
+    "ignores stale deletion %s after A → B → A",
+    async (result) => {
+      const oldRequest = deferred<void>()
+      const newRequest = deferred<void>()
+      jest
+        .mocked(deleteAlias)
+        .mockReturnValueOnce(oldRequest.promise)
+        .mockReturnValueOnce(newRequest.promise)
+      await render()
+      await act(async () => {
+        const button = container.querySelector<HTMLButtonElement>(
+          '[aria-label="Delete"]'
+        )!
+        button.click()
+        button.click()
+      })
+      expect(deleteAlias).toHaveBeenCalledTimes(1)
+      mockSettings = { ...mockSettings!, host: "https://other.example.com" }
+      await render()
+      mockSettings = { ...mockSettings!, host }
+      await render()
+      await clickDelete()
+      await act(async () => {
+        if (result === "success") oldRequest.resolve()
+        else oldRequest.reject(new Error("Delete failed"))
+      })
+      expect(container.textContent).toContain(alias.address)
+      expect(
+        container.querySelector<HTMLButtonElement>('[aria-label="Delete"]')!
+          .disabled
+      ).toBe(true)
+      expect(notifications.show).not.toHaveBeenCalled()
+      await act(async () => newRequest.resolve())
+      expect(container.textContent).not.toContain(alias.address)
+      expect(container.textContent).toContain(
+        "No aliases found for this mailbox."
+      )
+    }
+  )
+
+  it.each(["success", "failure"])(
+    "ignores deletion %s after unmount",
+    async (result) => {
+      const request = deferred<void>()
+      jest.mocked(deleteAlias).mockReturnValueOnce(request.promise)
+      await render()
+      await clickDelete()
+      await act(async () => root.unmount())
+      await act(async () => {
+        if (result === "success") request.resolve()
+        else request.reject(new Error("Delete failed"))
+      })
+      expect(notifications.show).not.toHaveBeenCalled()
+    }
+  )
+
+  it("keeps sorting, copy actions, and independent deletion available", async () => {
+    const newer = { ...createdAlias, created: new Date(2026, 9, 1) }
+    jest.mocked(fetchAliases).mockResolvedValueOnce([alias, newer])
+    const request = deferred<void>()
+    jest.mocked(deleteAlias).mockReturnValueOnce(request.promise)
+    await render()
+    const rows = container.querySelectorAll("tbody tr")
+    expect(rows[0].textContent).toContain(newer.address)
+    await act(async () =>
+      rows[0].querySelector<HTMLButtonElement>('[aria-label="Copy"]')!.click()
+    )
+    expect(mockWriteText).toHaveBeenCalledWith(newer.address)
+    await act(async () =>
+      rows[0].querySelector<HTMLButtonElement>('[aria-label="Delete"]')!.click()
+    )
+    expect(
+      rows[1].querySelector<HTMLButtonElement>('[aria-label="Delete"]')!.disabled
+    ).toBe(false)
+    await act(async () =>
+      rows[1].querySelector<HTMLButtonElement>('[aria-label="Delete"]')!.click()
+    )
+    expect(deleteAlias).toHaveBeenCalledTimes(2)
+    expect(container.textContent).toContain(newer.address)
+    expect(container.textContent).not.toContain(alias.address)
+    await act(async () => request.resolve())
+    expect(container.textContent).toContain("No aliases found for this mailbox.")
+  })
+
 })

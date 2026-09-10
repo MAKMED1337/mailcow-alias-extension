@@ -5,7 +5,7 @@ import {
   Tooltip,
   createStyles
 } from "@mantine/core"
-import { type Dispatch, type SetStateAction, useState } from "react"
+import { useState } from "react"
 import { Settings as SettingsIcon } from "tabler-icons-react"
 
 import type { MailcowAlias } from "~mailcow"
@@ -35,16 +35,14 @@ const useStyles = createStyles((theme) => ({
 }))
 
 interface AliasTableProps {
-  host: string
   aliases: MailcowAlias[]
-  setAliases: Dispatch<SetStateAction<MailcowAlias[]>>
+  deleting: ReadonlySet<string>
+  onDelete: (address: string) => Promise<void>
 }
-//TODO possibily cache stuff
-export function AliasTable({ host, aliases, setAliases }: AliasTableProps) {
+export function AliasTable({ aliases, deleting, onDelete }: AliasTableProps) {
   const [scrolled, setScrolled] = useState(false)
 
   const { classes, cx } = useStyles()
-  //TODO fix loading
   return (
     <ScrollArea
       sx={{ height: 300 }}
@@ -78,13 +76,15 @@ export function AliasTable({ host, aliases, setAliases }: AliasTableProps) {
               <td colSpan={5}>No aliases found for this mailbox.</td>
             </tr>
           )}
-          {/* TODO show current website aliases on top */}
           {[...aliases]
-            .sort((a, b) => b.created.getTime() - a.created.getTime()) .map((alias) => (
+            .sort((a, b) => b.created.getTime() - a.created.getTime())
+            .map((alias) => (
               <AliasRow
-                host={host}
                 alias={alias}
-                setAliases={setAliases}
+                deleting={deleting.has(alias.address)}
+                onDelete={() => {
+                  void onDelete(alias.address)
+                }}
                 key={alias.address}
               />
             ))}

@@ -24,7 +24,7 @@ export default function IndexPopup() {
   const configurationError = Object.values(configuration.errors).filter(Boolean).join(" ")
   const { host } = configuration.settings
 
-  const { aliases, setAliases, loading, error, note, setNote, generating, createAlias, canCreateAliases } = useAliases(
+  const { aliases, deleting, removeAlias, loading, error, note, setNote, generating, createAlias, canCreateAliases } = useAliases(
     configuration.settings,
     !settingsLoading && !settingsError && configuration.valid
   )
@@ -83,7 +83,7 @@ export default function IndexPopup() {
                 Generate Alias
               </Button>
             </Group>
-            <AliasTable host={host} aliases={aliases} setAliases={setAliases} />
+            <AliasTable aliases={aliases} deleting={deleting} onDelete={removeAlias} />
           </>
         ) : (
           <Alert
