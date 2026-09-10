@@ -1,4 +1,5 @@
 import {
+  Alert,
   Button,
   Card,
   Group,
@@ -55,7 +56,7 @@ const useStyles = createStyles((theme) => ({
 
 export default function IndexOptions() {
   const { classes } = useStyles()
-  const { settings, settingsLoading, updateSettings } = useSettings()
+  const { settings, settingsLoading, settingsError, reloadSettings, updateSettings } = useSettings()
   const [initialSetup, setInitialSetup] = useStorage<boolean>(
     { key: "initialSetup", instance: extensionStorage },
     false
@@ -117,6 +118,12 @@ export default function IndexOptions() {
         m="lg"
         sx={{ backgroundColor: "dark.7" }}>
         <Skeleton visible={settingsLoading}>
+          {settingsError && (
+            <Alert title="Unable to load settings" color="red">
+              {settingsError.message}
+              <Button onClick={reloadSettings}>Retry loading settings</Button>
+            </Alert>
+          )}
           <Group position="apart">
             <div>
               <Text size="lg" sx={{ lineHeight: 1 }} weight={700}>
@@ -239,7 +246,7 @@ export default function IndexOptions() {
               size="xl"
               fullWidth
               loading={loading}
-              disabled={loading || settingsLoading || !formValid}
+              disabled={loading || settingsLoading || !!settingsError || !formValid}
               onClick={async () => {
                 if (!normalizedHost || !formValid || loading) return
                 setLoading(true)

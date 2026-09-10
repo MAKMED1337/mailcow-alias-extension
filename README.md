@@ -31,3 +31,5 @@ Mailcow requests run only when you use the extension, with no periodic connectio
 Firefox requires version 142 or later for built-in data consent on desktop and Android. The `data_collection_permissions` declaration is maintained in `package.json`; rebuild the ZIP after changing it.
 
 Run `pnpm check` for type checking and tests, and `pnpm lint:firefox` after building for Mozilla validation. CI runs these checks before publishing. To enable the optional pre-commit checks, run `pnpm hooks:install` (sets this repository's Git hooks path to `.githooks`).
+
+Settings stay in browser-local storage. Missing settings open initial setup without writing defaults. If reading settings fails, use **Retry loading settings** in the popup or options page; saving is disabled until loading succeeds. Changes saved in another extension view appear automatically.

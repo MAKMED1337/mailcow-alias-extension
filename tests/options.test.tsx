@@ -17,10 +17,10 @@ import type { Settings } from "~settings"
 
 let mockSettings: Settings
 const mockUpdateSettings = jest.fn<(settings: Settings) => Promise<void>>()
-jest.mock("@plasmohq/storage/hook", () => ({
-  useStorage: ({ key }: { key: string }) =>
-    key === "settings" ? [mockSettings, mockUpdateSettings] : [false, jest.fn()]
+jest.mock("~useSettings", () => ({
+  useSettings: () => ({ settings: mockSettings, settingsLoading: false, updateSettings: mockUpdateSettings })
 }))
+jest.mock("@plasmohq/storage/hook", () => ({ useStorage: () => [false, jest.fn()] }))
 jest.mock("~storage", () => ({ extensionStorage: {} }))
 jest.mock("~theme", () => ({
   ThemeProvider: ({ children }: PropsWithChildren) => children

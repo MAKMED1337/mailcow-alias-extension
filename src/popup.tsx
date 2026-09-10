@@ -29,7 +29,7 @@ export default function IndexPopup() {
   const [generating, setGenerating] = useState(false)
   const currentHost = useRef<string>()
 
-  const { settings, settingsLoading } = useSettings()
+  const { settings, settingsLoading, settingsError, reloadSettings } = useSettings()
   const { host, aliasDomain, aliasValidityHours } = settings
 
   useEffect(() => {
@@ -50,7 +50,7 @@ export default function IndexPopup() {
     setGenerating(false)
     setAliases([])
     setError(undefined)
-    if (!host) {
+    if (settingsLoading || settingsError || !host) {
       setLoading(false)
       return
     }
@@ -75,7 +75,7 @@ export default function IndexPopup() {
       cancelled = true
       currentHost.current = undefined
     }
-  }, [host])
+  }, [host, settingsLoading, settingsError])
 
   async function createAlias() {
     if (!host || !aliasDomain || !siteHostname || generating) return
@@ -127,7 +127,12 @@ export default function IndexPopup() {
       <Skeleton
         visible={settingsLoading || loading}
         sx={{ minWidth: "600px", minHeight: "300px" }}>
-        {error ? (
+        {settingsError ? (
+          <Alert title="Unable to load settings" color="red">
+            {settingsError.message}
+            <Button onClick={reloadSettings}>Retry loading settings</Button>
+          </Alert>
+        ) : error ? (
           <Alert
             icon={<AlertCircle size={16} />}
             title="Unable to load aliases"

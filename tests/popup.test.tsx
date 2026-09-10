@@ -25,10 +25,12 @@ let mockSettings: Settings | undefined
 let mockSettingsLoading: boolean
 let mockSiteUrl: string | undefined
 const mockWriteText = jest.fn<(text: string) => Promise<void>>()
-jest.mock("@plasmohq/storage/hook", () => ({
-  useStorage: () => [mockSettingsLoading ? "loading" : mockSettings]
+jest.mock("~useSettings", () => ({
+  useSettings: () => ({
+    settings: mockSettings ?? DEFAULT_SETTINGS,
+    settingsLoading: mockSettingsLoading
+  })
 }))
-jest.mock("~storage", () => ({ extensionStorage: {} }))
 jest.mock("~theme", () => ({
   ThemeProvider: ({ children }: PropsWithChildren) => children
 }))
