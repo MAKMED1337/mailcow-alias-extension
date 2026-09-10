@@ -22,6 +22,7 @@ jest.mock("~mailcow", () => ({
 
 // The shared browser mock does not provide the context-menu API.
 Object.assign(chrome, {
+  notifications: { create: jest.fn() },
   contextMenus: { create: jest.fn(), onClicked: { addListener: jest.fn() } }
 })
 require("~background")
@@ -47,6 +48,15 @@ const tab = {
 describe("user-session alias generation", () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    jest.mocked(chrome.runtime.getManifest).mockReturnValue({
+      manifest_version: 3,
+      name: "Mailcow Aliases",
+      version: "2.2.0",
+      icons: { "128": "icon128.png" }
+    })
+    jest.mocked(chrome.runtime.getURL).mockImplementation(
+      (path) => `chrome-extension://test/${path}`
+    )
     mockGet.mockReset().mockResolvedValue(settings)
     mockSet.mockReset().mockResolvedValue(undefined)
     jest.mocked(generateAlias).mockReset().mockResolvedValue({
@@ -76,14 +86,45 @@ describe("user-session alias generation", () => {
       expect.any(Function)
     )
     expect(chrome.tabs.query).not.toHaveBeenCalled()
+    expect(chrome.notifications.create).not.toHaveBeenCalled()
   })
 
-  it("opens login when the mailbox session expires", async () => {
+  it("notifies the user and opens login when the mailbox session expires", async () => {
     jest.mocked(generateAlias).mockRejectedValueOnce(new MailcowSessionError())
     await onClicked(info, tab)
 
+    expect(chrome.notifications.create).toHaveBeenCalledWith(
+      "mailcow-alias-error",
+      {
+        type: "basic",
+        iconUrl: "chrome-extension://test/icon128.png",
+        title: "Could not create alias",
+        message: "Your Mailcow session has expired. Sign in again."
+      },
+      expect.any(Function)
+    )
     expect(chrome.tabs.create).toHaveBeenCalledWith({ url: settings.host })
     expect(chrome.tabs.sendMessage).not.toHaveBeenCalled()
+  })
+
+  it("notifies the user of network failures without opening login", async () => {
+    const log = jest.spyOn(console, "error").mockImplementation(() => {})
+    try {
+      jest
+        .mocked(generateAlias)
+        .mockRejectedValueOnce(new Error("Network unavailable"))
+      await onClicked(info, tab)
+
+      expect(chrome.notifications.create).toHaveBeenCalledWith(
+        "mailcow-alias-error",
+        expect.objectContaining({ message: "Network unavailable" }),
+        expect.any(Function)
+      )
+      expect(chrome.tabs.create).not.toHaveBeenCalled()
+      expect(chrome.tabs.sendMessage).not.toHaveBeenCalled()
+    } finally {
+      log.mockRestore()
+    }
   })
 
   it.each([1, 24, 87600])("creates an alias valid for %i hours", async (hours) => {

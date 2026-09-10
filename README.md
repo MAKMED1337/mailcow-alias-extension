@@ -12,6 +12,8 @@ Sign in to your Mailcow mailbox in the same browser. In the extension options, e
 
 Create aliases by right-clicking on a web page and selecting "Generate Alias". New aliases are permanent by default. Choose "Default Alias Duration" in the options to set an expiration for aliases created from either the context menu or popup. The address is copied to your clipboard and forwards to the signed-in mailbox. The popup also lets you generate an alias for the current website with an optional description, list your mailbox's spam aliases, and copy or delete them. If your session expires, sign in to Mailcow again.
 
+Mailcow requests run only when you use the extension, with no periodic connection checks. Errors appear in the popup or configuration page; failed context-menu alias creation shows a browser notification.
+
 ## Build Requirements
 
 - NodeJS 18.x or later

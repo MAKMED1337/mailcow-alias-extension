@@ -42,6 +42,7 @@
   },
   "manifest": {
     "permissions": [
+      "notifications",
       "tabs",
       "contextMenus",
       "clipboardWrite"

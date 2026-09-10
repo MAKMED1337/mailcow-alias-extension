@@ -50,6 +50,20 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       }
     )
   } catch (error) {
+    chrome.notifications.create(
+      "mailcow-alias-error",
+      {
+        type: "basic",
+        iconUrl: chrome.runtime.getURL(chrome.runtime.getManifest().icons["128"]),
+        title: "Could not create alias",
+        message:
+          error instanceof Error ? error.message : "Mailcow request failed"
+      },
+      () => {
+        const error = chrome.runtime.lastError
+        if (error) console.error(error.message)
+      }
+    )
     if (error instanceof MailcowSessionError)
       chrome.tabs.create({ url: settings.host })
     else console.error(error)
