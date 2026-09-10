@@ -9,7 +9,6 @@ import {
 import { notifications } from "@mantine/notifications"
 import { useEffect, useRef, useState } from "react"
 import { AlertCircle } from "tabler-icons-react"
-import { useStorage } from "@plasmohq/storage/hook"
 import { AliasTable } from "~Components/AliasTable"
 import {
   type MailcowAlias,
@@ -19,8 +18,7 @@ import {
   getAliasDurationOptions
 } from "~mailcow"
 import { ThemeProvider } from "~theme"
-import { DEFAULT_SETTINGS, type Settings } from "~settings"
-import { extensionStorage } from "~storage"
+import { useSettings } from "~useSettings"
 
 export default function IndexPopup() {
   const [aliases, setAliases] = useState<MailcowAlias[]>([])
@@ -31,16 +29,8 @@ export default function IndexPopup() {
   const [generating, setGenerating] = useState(false)
   const currentHost = useRef<string>()
 
-  // initialize as loading and then set to the actual value
-  const [storedSettings] = useStorage<Settings | "loading">(
-    { key: "settings", instance: extensionStorage },
-    "loading"
-  )
-
-  const settingsLoading = storedSettings === "loading"
-  const { host, aliasDomain, aliasValidityHours } = settingsLoading
-    ? DEFAULT_SETTINGS
-    : storedSettings ?? DEFAULT_SETTINGS
+  const { settings, settingsLoading } = useSettings()
+  const { host, aliasDomain, aliasValidityHours } = settings
 
   useEffect(() => {
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {

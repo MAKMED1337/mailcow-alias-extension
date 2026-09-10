@@ -14,9 +14,10 @@ import { useEffect, useState } from "react"
 
 import { useStorage } from "@plasmohq/storage/hook"
 import { type MailcowAccount, detectMailcowAccount, fetchAliases } from "~mailcow"
-import { DEFAULT_SETTINGS, type Settings } from "~settings"
+import type { Settings } from "~settings"
 import { extensionStorage } from "~storage"
 import { ThemeProvider } from "~theme"
+import { useSettings } from "~useSettings"
 
 const DOMAIN_REGEX =
   /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$/
@@ -54,14 +55,7 @@ const useStyles = createStyles((theme) => ({
 
 export default function IndexOptions() {
   const { classes } = useStyles()
-  const [storedSettings, updateSettings] = useStorage<Settings | "loading">(
-    { key: "settings", instance: extensionStorage },
-    "loading"
-  )
-  const settingsLoading = storedSettings === "loading"
-  const settings = settingsLoading
-    ? DEFAULT_SETTINGS
-    : storedSettings ?? DEFAULT_SETTINGS
+  const { settings, settingsLoading, updateSettings } = useSettings()
   const [initialSetup, setInitialSetup] = useStorage<boolean>(
     { key: "initialSetup", instance: extensionStorage },
     false
@@ -73,8 +67,8 @@ export default function IndexOptions() {
   const [aliasValidityHours, setAliasValidityHours] = useState<number>()
 
   useEffect(() => {
-    setHost(settings.host ?? "")
-    setAliasDomain(settings.aliasDomain ?? "")
+    setHost(settings.host)
+    setAliasDomain(settings.aliasDomain)
     setAliasValidityHours(settings.aliasValidityHours)
   }, [settings])
 

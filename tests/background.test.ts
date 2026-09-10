@@ -159,7 +159,7 @@ describe("user-session alias generation", () => {
     }
   })
 
-  it.each([undefined, { host: settings.host, aliasDomain: null }])(
+  it.each([undefined, { host: settings.host, aliasDomain: "" }])(
     "opens setup for missing configuration: %p",
     async (storedSettings) => {
       mockGet.mockResolvedValueOnce(storedSettings)
@@ -180,7 +180,7 @@ describe("user-session alias generation", () => {
 
     expect(mockSet).toHaveBeenCalledWith("settings", {
       host: "",
-      aliasDomain: null
+      aliasDomain: ""
     })
     expect(mockSet).toHaveBeenCalledWith("initialSetup", true)
     expect(chrome.runtime.openOptionsPage).toHaveBeenCalled()

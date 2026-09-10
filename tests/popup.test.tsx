@@ -19,9 +19,9 @@ import {
   generateAlias
 } from "~mailcow"
 import IndexPopup from "~popup"
-import type { Settings } from "~settings"
+import { DEFAULT_SETTINGS, type Settings } from "~settings"
 
-let mockSettings: Partial<Settings>
+let mockSettings: Settings | undefined
 let mockSettingsLoading: boolean
 let mockSiteUrl: string | undefined
 const mockWriteText = jest.fn<(text: string) => Promise<void>>()
@@ -123,7 +123,7 @@ describe("user alias popup", () => {
   }
 
   it("lists aliases with only a host configured and deletes by address", async () => {
-    mockSettings = { host }
+    mockSettings = { ...DEFAULT_SETTINGS, host }
     await render()
 
     expect(fetchAliases).toHaveBeenCalledWith(host)
@@ -289,7 +289,7 @@ describe("user alias popup", () => {
     expect(container.textContent).toContain(alias.address)
   })
 
-  it.each([undefined, {}])("opens setup for %p", async (settings) => {
+  it.each([undefined, DEFAULT_SETTINGS])("opens setup for %p", async (settings) => {
     mockSettings = settings
     await render()
 
@@ -325,7 +325,7 @@ describe("user alias popup", () => {
     )
     await render()
 
-    mockSettings = { host: "https://other.example.com" }
+    mockSettings = { ...DEFAULT_SETTINGS, host: "https://other.example.com" }
     jest.mocked(fetchAliases).mockResolvedValueOnce([])
     await render()
     await act(async () => resolveOldRequest([alias]))

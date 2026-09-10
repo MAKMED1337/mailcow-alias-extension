@@ -102,7 +102,7 @@ describe("user-session setup", () => {
     )
   })
 
-  it.each([null, "", "   "])(
+  it.each(["", "   "])(
     "fills an empty alias domain from the signed-in mailbox: %p",
     async (aliasDomain) => {
       mockSettings = { host: "https://mail.example.com", aliasDomain }
