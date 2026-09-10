@@ -132,9 +132,9 @@ it("unsubscribes and ignores reads completed after unmount", async () => {
 it("preserves settings on failed writes and propagates the error", async () => {
   await render()
   write.mockRejectedValueOnce(new Error("Write failed"))
-  await expect(current.updateSettings(DEFAULT_SETTINGS)).rejects.toThrow(
-    "Write failed"
-  )
+  await expect(
+    current.updateSettings({ ...saved, aliasDomain: "other.example.com" })
+  ).rejects.toThrow("Write failed")
   expect(current.settings).toEqual(saved)
 })
 
@@ -144,4 +144,13 @@ it("keeps the settings key and JSON serialization when saving", async () => {
   expect(write).toHaveBeenCalledWith({ settings: JSON.stringify(saved) })
   await change(saved)
   expect(current.settings).toEqual(saved)
+})
+
+it("rejects invalid saves without writing and preserves invalid stored configuration", async () => {
+  const invalid = { ...saved, host: "http://mail.example.com" }
+  read.mockResolvedValue({ settings: JSON.stringify(invalid) })
+  await render()
+  expect(current.settings).toEqual(invalid)
+  await expect(current.updateSettings(invalid)).rejects.toThrow("HTTPS")
+  expect(write).not.toHaveBeenCalled()
 })

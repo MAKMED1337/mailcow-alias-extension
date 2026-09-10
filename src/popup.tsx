@@ -18,6 +18,7 @@ import {
   getAliasDurationOptions
 } from "~mailcow"
 import { ThemeProvider } from "~theme"
+import { validateSettings } from "~settings"
 import { useSettings } from "~useSettings"
 
 export default function IndexPopup() {
@@ -30,7 +31,9 @@ export default function IndexPopup() {
   const currentHost = useRef<string>()
 
   const { settings, settingsLoading, settingsError, reloadSettings } = useSettings()
-  const { host, aliasDomain, aliasValidityHours } = settings
+  const configuration = validateSettings(settings, true)
+  const configurationError = Object.values(configuration.errors).filter(Boolean).join(" ")
+  const { host, aliasDomain, aliasValidityHours } = configuration.settings
 
   useEffect(() => {
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
@@ -50,7 +53,7 @@ export default function IndexPopup() {
     setGenerating(false)
     setAliases([])
     setError(undefined)
-    if (settingsLoading || settingsError || !host) {
+    if (settingsLoading || settingsError || !configuration.valid || !host) {
       setLoading(false)
       return
     }
@@ -75,7 +78,7 @@ export default function IndexPopup() {
       cancelled = true
       currentHost.current = undefined
     }
-  }, [host, settingsLoading, settingsError])
+  }, [host, settingsLoading, settingsError, configuration.valid])
 
   async function createAlias() {
     if (!host || !aliasDomain || !siteHostname || generating) return
@@ -131,6 +134,10 @@ export default function IndexPopup() {
           <Alert title="Unable to load settings" color="red">
             {settingsError.message}
             <Button onClick={reloadSettings}>Retry loading settings</Button>
+          </Alert>
+        ) : !configuration.valid && settings.host ? (
+          <Alert title="Check Mailcow configuration" color="yellow">
+            {configurationError} <a href="/options.html" target="_blank">Open options</a>
           </Alert>
         ) : error ? (
           <Alert

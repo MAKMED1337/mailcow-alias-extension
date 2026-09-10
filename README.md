@@ -8,7 +8,7 @@ A Chrome & Firefox extension for creating aliases for your signed-in Mailcow mai
 
 ## Usage
 
-Sign in to your Mailcow mailbox in the same browser. In the extension options, enter your Mailcow host, then click "Save & Test Mailcow Session" to detect your signed-in mailbox. Leave the alias domain blank to use that mailbox's domain, or enter another allowed alias domain. Your mailbox must have Mailcow's spam-alias permission enabled; no administrator API key is needed.
+Sign in to your Mailcow mailbox in the same browser. In the extension options, enter your HTTPS Mailcow host, then click "Save & Test Mailcow Session" to detect your signed-in mailbox. Leave the alias domain blank to use that mailbox's domain, or enter another allowed alias domain. Your mailbox must have Mailcow's spam-alias permission enabled; no administrator API key is needed.
 
 Create aliases by right-clicking on a web page and selecting "Generate Alias". New aliases are permanent by default. Choose "Default Alias Duration" in the options to set an expiration for aliases created from either the context menu or popup. The address is copied to your clipboard and forwards to the signed-in mailbox. The popup also lets you generate an alias for the current website with an optional description, list your mailbox's spam aliases, and copy or delete them. If your session expires, sign in to Mailcow again.
 
@@ -33,3 +33,5 @@ Firefox requires version 142 or later for built-in data consent on desktop and A
 Run `pnpm check` for type checking and tests, and `pnpm lint:firefox` after building for Mozilla validation. CI runs these checks before publishing. To enable the optional pre-commit checks, run `pnpm hooks:install` (sets this repository's Git hooks path to `.githooks`).
 
 Settings stay in browser-local storage. Missing settings open initial setup without writing defaults. If reading settings fails, use **Retry loading settings** in the popup or options page; saving is disabled until loading succeeds. Changes saved in another extension view appear automatically.
+
+Mailcow hosts must use HTTPS (URLs containing credentials are rejected). Alias generation works on both HTTP and HTTPS websites. Invalid saved host, domain, or duration settings must be corrected in options; they are not silently replaced. Saving checks both the signed-in account and alias access before persisting changes. Failed saves keep your draft for correction or retry.

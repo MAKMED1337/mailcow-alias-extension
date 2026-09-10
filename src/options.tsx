@@ -14,14 +14,15 @@ import { notifications } from "@mantine/notifications"
 import { useEffect, useState } from "react"
 
 import { useStorage } from "@plasmohq/storage/hook"
-import { type MailcowAccount, detectMailcowAccount, fetchAliases } from "~mailcow"
-import type { Settings } from "~settings"
+import {
+  type MailcowAccount,
+  detectMailcowAccount,
+  fetchAliases
+} from "~mailcow"
+import { normalizeHost, requireSettings, validateSettings } from "~settings"
 import { extensionStorage } from "~storage"
 import { ThemeProvider } from "~theme"
 import { useSettings } from "~useSettings"
-
-const DOMAIN_REGEX =
-  /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$/
 
 const DURATION_OPTIONS = [
   { value: "permanent", label: "Permanent" },
@@ -32,17 +33,6 @@ const DURATION_OPTIONS = [
   { value: "8760", label: "1 year" },
   { value: "87600", label: "10 years" }
 ]
-
-function normalizeHost(value: string): string | null {
-  try {
-    const url = new URL(value.trim())
-    return url.protocol === "https:" || url.protocol === "http:"
-      ? url.origin
-      : null
-  } catch {
-    return null
-  }
-}
 
 const useStyles = createStyles((theme) => ({
   item: {
@@ -56,28 +46,27 @@ const useStyles = createStyles((theme) => ({
 
 export default function IndexOptions() {
   const { classes } = useStyles()
-  const { settings, settingsLoading, settingsError, reloadSettings, updateSettings } = useSettings()
+  const {
+    settings,
+    settingsLoading,
+    settingsError,
+    reloadSettings,
+    updateSettings
+  } = useSettings()
   const [initialSetup, setInitialSetup] = useStorage<boolean>(
     { key: "initialSetup", instance: extensionStorage },
     false
   )
   const [loading, setLoading] = useState(false)
   const [account, setAccount] = useState<MailcowAccount>()
-  const [host, setHost] = useState("")
-  const [aliasDomain, setAliasDomain] = useState("")
-  const [aliasValidityHours, setAliasValidityHours] = useState<number>()
+  const [draft, setDraft] = useState(settings)
+  const { host, aliasDomain, aliasValidityHours } = draft
+  useEffect(() => setDraft(settings), [settings])
 
-  useEffect(() => {
-    setHost(settings.host)
-    setAliasDomain(settings.aliasDomain)
-    setAliasValidityHours(settings.aliasValidityHours)
-  }, [settings])
-
+  const validation = validateSettings(draft, true)
   const normalizedHost = normalizeHost(host)
-  const normalizedAliasDomain = aliasDomain.trim().toLowerCase()
-  const formValid =
-    normalizedHost !== null &&
-    (normalizedAliasDomain === "" || DOMAIN_REGEX.test(normalizedAliasDomain))
+  const normalizedAliasDomain = validation.settings.aliasDomain
+  const formValid = validation.valid
   const changesSaved =
     !settingsLoading &&
     settings.host === normalizedHost &&
@@ -85,6 +74,46 @@ export default function IndexOptions() {
     settings.aliasValidityHours === aliasValidityHours
 
   useEffect(() => setAccount(undefined), [normalizedHost])
+
+  async function saveSettings() {
+    if (
+      !normalizedHost ||
+      !formValid ||
+      loading ||
+      settingsLoading ||
+      settingsError
+    )
+      return
+    setLoading(true)
+    setAccount(undefined)
+    try {
+      const account = await detectMailcowAccount(normalizedHost)
+      const domain = normalizedAliasDomain || account.primaryDomain
+      const updatedSettings = requireSettings({
+        ...draft,
+        host: normalizedHost,
+        aliasDomain: domain
+      })
+      await fetchAliases(normalizedHost)
+      await updateSettings(updatedSettings)
+      setDraft(updatedSettings)
+      setAccount(account)
+      notifications.show({
+        title: "Connected",
+        message: `Signed in as ${account.username}`,
+        color: "green"
+      })
+    } catch (error) {
+      notifications.show({
+        title: "Could not save Mailcow settings",
+        message:
+          error instanceof Error ? error.message : "Mailcow request failed",
+        color: "red"
+      })
+    } finally {
+      setLoading(false)
+    }
+  }
 
   return (
     <ThemeProvider>
@@ -151,8 +180,10 @@ export default function IndexOptions() {
             <TextInput
               aria-label="Host"
               value={host}
-              onChange={(event) => setHost(event.currentTarget.value)}
-              error={host === "" || normalizedHost ? null : "Invalid Host URL"}
+              onChange={(event) =>
+                setDraft({ ...draft, host: event.currentTarget.value })
+              }
+              error={host === "" ? null : validation.errors.host}
               placeholder="https://mail.example.com"
               disabled={loading}
               size="md"
@@ -170,13 +201,10 @@ export default function IndexOptions() {
             <TextInput
               aria-label="Alias Domain"
               value={aliasDomain}
-              onChange={(event) => setAliasDomain(event.currentTarget.value)}
-              error={
-                normalizedAliasDomain === "" ||
-                DOMAIN_REGEX.test(normalizedAliasDomain)
-                  ? null
-                  : "Invalid domain"
+              onChange={(event) =>
+                setDraft({ ...draft, aliasDomain: event.currentTarget.value })
               }
+              error={validation.errors.aliasDomain}
               placeholder="example.com"
               disabled={loading}
               size="md"
@@ -193,13 +221,29 @@ export default function IndexOptions() {
             </div>
             <NativeSelect
               aria-label="Default Alias Duration"
-              data={DURATION_OPTIONS}
+              data={
+                aliasValidityHours !== undefined &&
+                !DURATION_OPTIONS.some(
+                  (option) => option.value === String(aliasValidityHours)
+                )
+                  ? [
+                      ...DURATION_OPTIONS,
+                      {
+                        value: String(aliasValidityHours),
+                        label: `${aliasValidityHours} hours`
+                      }
+                    ]
+                  : DURATION_OPTIONS
+              }
+              error={validation.errors.aliasValidityHours}
               value={aliasValidityHours?.toString() ?? "permanent"}
               onChange={(event) => {
                 const value = event.currentTarget.value
-                setAliasValidityHours(
-                  value === "permanent" ? undefined : Number(value)
-                )
+                setDraft({
+                  ...draft,
+                  aliasValidityHours:
+                    value === "permanent" ? undefined : Number(value)
+                })
               }}
               disabled={loading}
               size="md"
@@ -246,44 +290,10 @@ export default function IndexOptions() {
               size="xl"
               fullWidth
               loading={loading}
-              disabled={loading || settingsLoading || !!settingsError || !formValid}
-              onClick={async () => {
-                if (!normalizedHost || !formValid || loading) return
-                setLoading(true)
-                setAccount(undefined)
-                try {
-                  const account = await detectMailcowAccount(normalizedHost)
-                  const domain = normalizedAliasDomain || account.primaryDomain
-                  if (!DOMAIN_REGEX.test(domain))
-                    throw new Error("Mailcow returned an invalid mailbox domain")
-                  await fetchAliases(normalizedHost)
-                  const updatedSettings: Settings = {
-                    host: normalizedHost,
-                    aliasDomain: domain
-                  }
-                  if (aliasValidityHours !== undefined)
-                    updatedSettings.aliasValidityHours = aliasValidityHours
-                  await updateSettings(updatedSettings)
-                  setAliasDomain(domain)
-                  setAccount(account)
-                  notifications.show({
-                    title: "Connected",
-                    message: `Signed in as ${account.username}`,
-                    color: "green"
-                  })
-                } catch (error) {
-                  notifications.show({
-                    title: "Could not save Mailcow settings",
-                    message:
-                      error instanceof Error
-                        ? error.message
-                        : "Mailcow request failed",
-                    color: "red"
-                  })
-                } finally {
-                  setLoading(false)
-                }
-              }}>
+              disabled={
+                loading || settingsLoading || !!settingsError || !formValid
+              }
+              onClick={saveSettings}>
               Save & Test Mailcow Session
             </Button>
           </Group>

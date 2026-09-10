@@ -3,7 +3,7 @@ import {
   generateAlias,
   getAliasDurationOptions
 } from "~mailcow"
-import { DEFAULT_SETTINGS, type Settings } from "~settings"
+import { DEFAULT_SETTINGS, requireSettings, type Settings } from "~settings"
 import { extensionStorage } from "~storage"
 
 chrome.runtime.onInstalled.addListener(async (details) => {
@@ -23,7 +23,7 @@ chrome.contextMenus.create({
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== "generateAlias") return
 
-  const settings = await extensionStorage.get<Settings>("settings")
+  let settings = await extensionStorage.get<Settings>("settings")
   if (!settings?.host || !settings.aliasDomain) {
     chrome.runtime.openOptionsPage()
     return
@@ -31,6 +31,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (tab?.id === undefined || !tab.url) return
 
   try {
+    settings = requireSettings(settings)
     const site = new URL(tab.url)
     if (site.protocol !== "https:" && site.protocol !== "http:") return
 

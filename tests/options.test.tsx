@@ -198,6 +198,7 @@ describe("user-session setup", () => {
 
   it.each([
     { host: "", aliasDomain: "example.com" },
+    { host: "http://mail.example.com", aliasDomain: "example.com" },
     { host: "javascript:alert(1)", aliasDomain: "example.com" },
     { host: "https://mail.example.com", aliasDomain: "invalid domain" }
   ])("rejects invalid host or alias-domain input: %p", async (settings) => {
@@ -206,5 +207,50 @@ describe("user-session setup", () => {
     expect(button("Save & Test Mailcow Session").disabled).toBe(true)
     expect(detectMailcowAccount).not.toHaveBeenCalled()
     expect(fetchAliases).not.toHaveBeenCalled()
+  })
+
+  it("retains the edited draft when storage rejects a save", async () => {
+    mockUpdateSettings.mockRejectedValueOnce(new Error("Storage write failed"))
+    await render()
+    await act(async () => {
+      input("Alias Domain").value = "other.example.com"
+      Simulate.change(input("Alias Domain"))
+    })
+    await act(async () => button("Save & Test Mailcow Session").click())
+    expect(input("Alias Domain").value).toBe("other.example.com")
+    expect(input("Mailcow Account").value).toBe("")
+    expect(container.textContent).toContain("Unsaved changes")
+    expect(notifications.show).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "Storage write failed", color: "red" })
+    )
+  })
+
+  it("rejects an invalid detected mailbox domain before saving", async () => {
+    mockSettings.aliasDomain = ""
+    jest
+      .mocked(detectMailcowAccount)
+      .mockResolvedValueOnce({ username: "user@bad", primaryDomain: "bad" })
+    await render()
+    await act(async () => button("Save & Test Mailcow Session").click())
+    expect(mockUpdateSettings).not.toHaveBeenCalled()
+    expect(fetchAliases).not.toHaveBeenCalled()
+  })
+
+  it("preserves a valid custom duration and all standard choices", async () => {
+    mockSettings.aliasValidityHours = 48
+    await render()
+    expect(container.querySelector("select")!.value).toBe("48")
+    expect(
+      Array.from(container.querySelectorAll("option"), (option) => option.value)
+    ).toEqual(["permanent", "1", "24", "168", "744", "8760", "87600", "48"])
+    await act(async () => button("Save & Test Mailcow Session").click())
+    expect(mockUpdateSettings).toHaveBeenCalledWith(mockSettings)
+  })
+
+  it("blocks invalid saved durations until the user corrects them", async () => {
+    mockSettings.aliasValidityHours = -1
+    await render()
+    expect(button("Save & Test Mailcow Session").disabled).toBe(true)
+    expect(container.textContent).toContain("positive, finite")
   })
 })

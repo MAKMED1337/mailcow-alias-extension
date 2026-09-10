@@ -382,4 +382,12 @@ describe("user alias popup", () => {
       expect(container.textContent).not.toContain(alias.address)
     }
   )
+  it("shows setup guidance without fetching for an HTTP Mailcow host", async () => {
+    mockSettings = { host: "http://mail.example.com", aliasDomain: "example.com" }
+    await render()
+    expect(fetchAliases).not.toHaveBeenCalled()
+    expect(container.textContent).toContain("HTTPS")
+    expect(container.querySelector('a[href="/options.html"]')).not.toBeNull()
+  })
+
 })

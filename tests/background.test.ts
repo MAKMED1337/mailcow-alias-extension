@@ -185,4 +185,20 @@ describe("user-session alias generation", () => {
     expect(mockSet).toHaveBeenCalledWith("initialSetup", true)
     expect(chrome.runtime.openOptionsPage).toHaveBeenCalled()
   })
+
+  it("rejects an HTTP Mailcow host before generating", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {})
+    mockGet.mockResolvedValueOnce({
+      ...settings,
+      host: "http://mail.example.com"
+    })
+    await onClicked(info, tab)
+    expect(generateAlias).not.toHaveBeenCalled()
+    expect(chrome.notifications.create).toHaveBeenCalledWith(
+      "mailcow-alias-error",
+      expect.objectContaining({ message: expect.stringContaining("HTTPS") }),
+      expect.any(Function)
+    )
+    jest.mocked(console.error).mockRestore()
+  })
 })
