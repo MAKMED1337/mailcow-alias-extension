@@ -69,8 +69,8 @@ describe("user-session alias generation", () => {
     })
   })
 
-  it("creates a permanent alias and copies it to the originating tab", async () => {
-    await onClicked(info, tab)
+  it.each(["http:", "https:"])("creates and copies an alias for a %s website", async (protocol) => {
+    await onClicked(info, { ...tab, url: `${protocol}//shop.example.org/path` })
 
     expect(generateAlias).toHaveBeenCalledWith(settings.host, {
       domain: settings.aliasDomain,
@@ -169,8 +169,8 @@ describe("user-session alias generation", () => {
     }
   )
 
-  it("ignores browser-internal pages", async () => {
-    await onClicked(info, { ...tab, url: "about:blank" })
+  it.each(["about:blank", "invalid URL", "ftp://example.com"])("ignores unsupported page %s", async (url) => {
+    await onClicked(info, { ...tab, url })
     expect(generateAlias).not.toHaveBeenCalled()
   })
 

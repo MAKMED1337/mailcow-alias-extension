@@ -19,6 +19,7 @@ import {
 import { ThemeProvider } from "~theme"
 import { validateSettings } from "~settings"
 import { useSettings } from "~useSettings"
+import { buildWebsiteAliasOptions, getWebsiteHostname } from "~websiteAlias"
 
 export default function IndexPopup() {
   const [aliases, setAliases] = useState<MailcowAlias[]>([])
@@ -32,18 +33,12 @@ export default function IndexPopup() {
   const { settings, settingsLoading, settingsError, reloadSettings } = useSettings()
   const configuration = validateSettings(settings, true)
   const configurationError = Object.values(configuration.errors).filter(Boolean).join(" ")
-  const { host, aliasDomain, aliasValidityHours } = configuration.settings
+  const { host, aliasDomain } = configuration.settings
 
   useEffect(() => {
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
       if (chrome.runtime.lastError) return
-      try {
-        const site = new URL(tabs[0]?.url ?? "")
-        if (site.protocol === "https:" || site.protocol === "http:")
-          setSiteHostname(site.hostname)
-      } catch {
-        setSiteHostname(undefined)
-      }
+      setSiteHostname(getWebsiteHostname(tabs[0]?.url))
     })
   }, [])
 
@@ -82,15 +77,11 @@ export default function IndexPopup() {
   async function createAlias() {
     if (!host || !aliasDomain || !siteHostname || generating) return
     setGenerating(true)
-    const trimmedNote = note.trim()
     try {
-      const alias = await generateAlias(host, {
-        domain: aliasDomain,
-        description: trimmedNote
-          ? `${siteHostname} - ${trimmedNote}`
-          : siteHostname,
-        validityHours: aliasValidityHours
-      })
+      const alias = await generateAlias(
+        host,
+        buildWebsiteAliasOptions(configuration.settings, siteHostname, note)
+      )
       if (currentHost.current !== host) return
       setAliases((aliases) => [alias, ...aliases])
       setNote("")

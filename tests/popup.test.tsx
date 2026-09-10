@@ -199,6 +199,15 @@ describe("user alias popup", () => {
     expect(generateButton().disabled).toBe(false)
   })
 
+  it("creates aliases for HTTP websites too", async () => {
+    mockSiteUrl = "http://shop.example.org:8080/path?query=1"
+    await render()
+    await act(async () => generateButton().click())
+    expect(generateAlias).toHaveBeenCalledWith(host, {
+      domain: "example.com", description: "shop.example.org", validityHours: undefined
+    })
+  })
+
   it("creates an alias with the configured duration", async () => {
     mockSettings.aliasValidityHours = 24
     await render()

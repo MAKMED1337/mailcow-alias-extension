@@ -1,6 +1,7 @@
 import { MailcowSessionError, generateAlias } from "~mailcow"
 import { DEFAULT_SETTINGS, requireSettings, type Settings } from "~settings"
 import { extensionStorage } from "~storage"
+import { buildWebsiteAliasOptions, getWebsiteHostname } from "~websiteAlias"
 
 chrome.runtime.onInstalled.addListener(async (details) => {
   if (details.reason !== "install") return
@@ -28,14 +29,13 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 
   try {
     settings = requireSettings(settings)
-    const site = new URL(tab.url)
-    if (site.protocol !== "https:" && site.protocol !== "http:") return
+    const hostname = getWebsiteHostname(tab.url)
+    if (!hostname) return
 
-    const alias = await generateAlias(settings.host, {
-      domain: settings.aliasDomain,
-      description: site.hostname,
-      validityHours: settings.aliasValidityHours
-    })
+    const alias = await generateAlias(
+      settings.host,
+      buildWebsiteAliasOptions(settings, hostname)
+    )
 
     // Copy in the originating tab, even if the active tab changed while loading.
     chrome.tabs.sendMessage(

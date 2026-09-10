@@ -39,3 +39,5 @@ Mailcow hosts must use HTTPS (URLs containing credentials are rejected). Alias g
 Alias responses are validated with Valibot schemas before display; TypeScript alias types are inferred from those schemas. Invalid fields produce a load error instead of partially rendering the list. Mailcow numeric/string permanence flags and expiration timestamps are normalized internally; aliases expire at their timestamp unless marked permanent. Creation dates retain the browser's existing date interpretation.
 
 Creation takes one optional lifetime in hours: omitting it creates a permanent alias. Failed creation and deletion requests report errors; failed deletions leave the alias visible for retry. Creation POSTs are never automatically retried, and a newly created address must be uniquely identified before it is returned.
+
+Both generation entry points use the website hostname as the alias description, excluding the port, path, query, and fragment. The popup appends a trimmed optional note after " - "; blank notes leave the hostname unchanged.
