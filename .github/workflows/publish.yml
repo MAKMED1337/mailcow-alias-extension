@@ -5,11 +5,16 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v2
+      - uses: pnpm/action-setup@v4
         with:
-          version: latest
+          version: 10.26.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
 
       - name: Make envfile
         uses: SpicyPizza/create-envfile@v1.3
@@ -17,7 +22,12 @@ jobs:
           envkey_FIREFOX_EXT_ID: ${{ secrets.FIREFOX_EXT_ID }}
 
       - name: Install dependencies and build extension
-        run: pnpm i && pnpm build --zip && pnpm build --target=firefox-mv2 --zip
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build:firefox
+          pnpm check
+          pnpm lint:firefox
+          pnpm build --zip
 
       - name: Publish Chrome extension
         uses: PlasmoHQ/bpp@v3.1.0

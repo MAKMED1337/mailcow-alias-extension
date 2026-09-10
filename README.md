@@ -16,7 +16,7 @@ Mailcow requests run only when you use the extension, with no periodic connectio
 
 ## Build Requirements
 
-- NodeJS 18.x or later
+- NodeJS 22.x or later
 - pnpm 10.26.0 or later
 - A browser that supports Chrome or Firefox extensions
 
@@ -28,4 +28,6 @@ Mailcow requests run only when you use the extension, with no periodic connectio
 4. To build and package, run `pnpm build --zip` for Chrome or `pnpm run build:firefox` for Firefox. Upload `build/firefox-mv2-prod.zip` to Mozilla Add-ons for signing.
 5. For Firefox, go to `about:debugging#/runtime/this-firefox`, click "Load Temporary Add-on", and select the `manifest.json` file in the `build/firefox-mv2-xxxx` folder. For Chrome, go to `chrome://extensions/`, click "Load unpacked", and select the `build/chrome-mv3-xxxx` folder.
 
-Firefox requires version 140 or later for built-in data consent. The `data_collection_permissions` declaration is maintained in `package.json`; rebuild the ZIP after changing it.
+Firefox requires version 142 or later for built-in data consent on desktop and Android. The `data_collection_permissions` declaration is maintained in `package.json`; rebuild the ZIP after changing it.
+
+Run `pnpm check` for type checking and tests, and `pnpm lint:firefox` after building for Mozilla validation. CI runs these checks before publishing. To enable the optional pre-commit checks, run `pnpm hooks:install` (sets this repository's Git hooks path to `.githooks`).

@@ -10,6 +10,10 @@
     "build": "plasmo build",
     "build:firefox": "plasmo build --zip --target=firefox-mv2",
     "package": "plasmo package",
+    "typecheck": "tsc --noEmit",
+    "check": "pnpm typecheck && pnpm test --runInBand",
+    "lint:firefox": "node scripts/lint-firefox.mjs",
+    "hooks:install": "git config core.hooksPath .githooks",
     "test": "jest"
   },
   "dependencies": {
@@ -39,7 +43,8 @@
     "jest-webextension-mock": "^3.8.9",
     "prettier": "3.0.1",
     "ts-jest": "^29.1.1",
-    "typescript": "5.1.6"
+    "typescript": "5.1.6",
+    "web-ext": "10.6.0"
   },
   "manifest": {
     "permissions": [
@@ -54,7 +59,7 @@
     "browser_specific_settings": {
       "gecko": {
         "id": "$FIREFOX_EXT_ID",
-        "strict_min_version": "140.0",
+        "strict_min_version": "142.0",
         "data_collection_permissions": {
           "required": [
             "authenticationInfo",

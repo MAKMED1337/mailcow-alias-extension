@@ -141,6 +141,27 @@ describe("user alias popup", () => {
     )
   })
 
+  it("renders HTML in Mailcow alias fields as text", async () => {
+    const payload = '<img src="x" onerror="alert(1)">'
+    jest.mocked(fetchAliases).mockResolvedValueOnce([
+      { ...alias, address: payload, goto: payload, description: payload }
+    ])
+    await render()
+
+    const row = container.querySelector("tbody tr")!
+    expect(row.textContent?.split(payload)).toHaveLength(4)
+    expect(row.querySelector("img, script, [onerror]")).toBeNull()
+  })
+
+  it("renders HTML in Mailcow errors as text", async () => {
+    const payload = '<img src="x" onerror="alert(1)">'
+    jest.mocked(fetchAliases).mockRejectedValueOnce(new Error(payload))
+    await render()
+
+    expect(container.textContent).toContain(payload)
+    expect(container.querySelector("img, script, [onerror]")).toBeNull()
+  })
+
   it.each([
     ["", "shop.example.org"],
     ["   ", "shop.example.org"],
