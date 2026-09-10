@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "plasmo dev",
     "build": "plasmo build",
+    "build:firefox": "plasmo build --zip --target=firefox-mv2",
     "package": "plasmo package",
     "test": "jest"
   },
@@ -52,7 +53,15 @@
     ],
     "browser_specific_settings": {
       "gecko": {
-        "id": "$FIREFOX_EXT_ID"
+        "id": "$FIREFOX_EXT_ID",
+        "strict_min_version": "140.0",
+        "data_collection_permissions": {
+          "required": [
+            "authenticationInfo",
+            "personallyIdentifyingInfo",
+            "browsingActivity"
+          ]
+        }
       }
     }
   }
