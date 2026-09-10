@@ -22,9 +22,9 @@ export default function IndexPopup() {
   const { settings, settingsLoading, settingsError, reloadSettings } = useSettings()
   const configuration = validateSettings(settings, true)
   const configurationError = Object.values(configuration.errors).filter(Boolean).join(" ")
-  const { host, aliasDomain } = configuration.settings
+  const { host } = configuration.settings
 
-  const { aliases, setAliases, loading, error, note, setNote, generating, createAlias } = useAliases(
+  const { aliases, setAliases, loading, error, note, setNote, generating, createAlias, canCreateAliases } = useAliases(
     configuration.settings,
     !settingsLoading && !settingsError && configuration.valid
   )
@@ -76,7 +76,7 @@ export default function IndexPopup() {
               />
               <Button
                 disabled={
-                  generating || loading || !siteHostname || !aliasDomain
+                  generating || loading || !siteHostname || !canCreateAliases
                 }
                 loading={generating}
                 onClick={() => createAlias(siteHostname)}>
