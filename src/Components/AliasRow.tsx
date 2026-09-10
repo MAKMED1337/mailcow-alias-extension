@@ -85,8 +85,7 @@ export function AliasRow({ host, alias, setAliases }: AliasRowProps) {
                   setLoading(true)
 
                   try {
-                    if (!(await deleteAlias(host, alias.address)))
-                      throw new Error("Failed to delete alias")
+                    await deleteAlias(host, alias.address)
 
                     setAliases((aliases) =>
                       aliases.filter((a) => a.address !== alias.address)

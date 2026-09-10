@@ -80,7 +80,7 @@ describe("user alias popup", () => {
     mockWriteText.mockReset().mockResolvedValue(undefined)
     jest.mocked(chrome.tabs.create).mockClear()
     jest.mocked(fetchAliases).mockReset().mockResolvedValue([alias])
-    jest.mocked(deleteAlias).mockReset().mockResolvedValue(true)
+    jest.mocked(deleteAlias).mockReset().mockResolvedValue(undefined)
     jest.mocked(generateAlias).mockReset().mockResolvedValue(createdAlias)
     jest.spyOn(notifications, "show").mockImplementation(() => {})
     container = document.createElement("div")
@@ -180,7 +180,7 @@ describe("user alias popup", () => {
     expect(generateAlias).toHaveBeenCalledWith(host, {
       domain: "example.com",
       description,
-      permanent: true
+      validityHours: undefined
     })
     expect(jest.mocked(generateAlias).mock.calls[0][1]).not.toHaveProperty(
       "validity"
@@ -207,8 +207,7 @@ describe("user alias popup", () => {
     expect(generateAlias).toHaveBeenCalledWith(host, {
       domain: "example.com",
       description: "shop.example.org",
-      validity: 24,
-      permanent: false
+      validityHours: 24
     })
     expect(container.textContent).toContain(createdAlias.address)
     expect(mockWriteText).toHaveBeenCalledWith(createdAlias.address)
@@ -360,13 +359,10 @@ describe("user alias popup", () => {
     )
   })
 
-  it.each([false, new MailcowSessionError()])(
+  it.each([new Error("Failed to delete alias"), new MailcowSessionError()])(
     "keeps the alias and allows retry after deletion fails: %p",
     async (failure) => {
-      jest.mocked(deleteAlias).mockImplementationOnce(async () => {
-        if (failure instanceof Error) throw failure
-        return false
-      })
+      jest.mocked(deleteAlias).mockRejectedValueOnce(failure)
       await render()
       await clickDelete()
 

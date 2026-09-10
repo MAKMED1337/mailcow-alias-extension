@@ -14,8 +14,7 @@ import {
   type MailcowAlias,
   MailcowSessionError,
   fetchAliases,
-  generateAlias,
-  getAliasDurationOptions
+  generateAlias
 } from "~mailcow"
 import { ThemeProvider } from "~theme"
 import { validateSettings } from "~settings"
@@ -90,7 +89,7 @@ export default function IndexPopup() {
         description: trimmedNote
           ? `${siteHostname} - ${trimmedNote}`
           : siteHostname,
-        ...getAliasDurationOptions(aliasValidityHours)
+        validityHours: aliasValidityHours
       })
       if (currentHost.current !== host) return
       setAliases((aliases) => [alias, ...aliases])

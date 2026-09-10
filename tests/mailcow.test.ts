@@ -184,8 +184,7 @@ describe("Mailcow client", () => {
     const options = {
       domain: "example.com",
       description: alias.description,
-      validity: 24,
-      permanent: true
+      validityHours: 24
     }
 
     it("converts alias creation timestamps to dates at the API boundary", async () => {
@@ -349,9 +348,76 @@ describe("Mailcow client", () => {
         expect.objectContaining({
           method: "POST",
           credentials: "include",
-          body: JSON.stringify(options)
+          body: JSON.stringify({
+            domain: options.domain,
+            description: options.description,
+            permanent: false,
+            validity: 24
+          })
         })
       )
+    })
+
+    it.each([undefined, 1, 24, 87600])(
+      "derives request lifetime fields for %p hours",
+      async (validityHours) => {
+        jest
+          .mocked(fetch)
+          .mockResolvedValueOnce(apiResponse([]))
+          .mockResolvedValueOnce(apiResponse([{ type: "success" }]))
+          .mockResolvedValueOnce(apiResponse([aliasResponse]))
+        await generateAlias(host, { ...options, validityHours })
+        const body = JSON.parse(jest.mocked(fetch).mock.calls[1][1]!.body as string)
+        expect(body).toEqual({
+          domain: options.domain,
+          description: options.description,
+          ...(validityHours === undefined
+            ? { permanent: true }
+            : { permanent: false, validity: validityHours })
+        })
+        expect(body).not.toHaveProperty("validityHours")
+      }
+    )
+
+    it.each([0, -1, NaN, Infinity])(
+      "rejects invalid lifetime %p before any requests",
+      async (validityHours) => {
+        await expect(
+          generateAlias(host, { ...options, validityHours })
+        ).rejects.toThrow("positive, finite")
+        expect(fetch).not.toHaveBeenCalled()
+      }
+    )
+
+    it.each([
+      null,
+      {},
+      [],
+      [null],
+      [{ type: "danger" }],
+      [{ type: "success" }, { type: "danger" }]
+    ])("rejects unsuccessful mutation responses: %p", async (response) => {
+      jest
+        .mocked(fetch)
+        .mockResolvedValueOnce(apiResponse([]))
+        .mockResolvedValueOnce(apiResponse(response))
+      await expect(generateAlias(host, options)).rejects.toThrow(
+        "Failed to generate alias"
+      )
+      expect(fetch).toHaveBeenCalledTimes(2)
+      jest.mocked(fetch).mockResolvedValueOnce(apiResponse(response))
+      await expect(deleteAlias(host, alias.address)).rejects.toThrow(
+        "Failed to delete alias"
+      )
+    })
+
+    it("does not retry a creation POST after a network failure", async () => {
+      jest
+        .mocked(fetch)
+        .mockResolvedValueOnce(apiResponse([]))
+        .mockRejectedValueOnce(new TypeError("Network failed"))
+      await expect(generateAlias(host, options)).rejects.toThrow("Network failed")
+      expect(fetch).toHaveBeenCalledTimes(2)
     })
 
     it("creates the first alias when Mailcow returns an empty object", async () => {
@@ -407,7 +473,7 @@ describe("Mailcow client", () => {
         .mocked(fetch)
         .mockResolvedValueOnce(apiResponse([{ type: "success" }]))
 
-      await expect(deleteAlias(host, alias.address)).resolves.toBe(true)
+      await expect(deleteAlias(host, alias.address)).resolves.toBeUndefined()
       expect(fetch).toHaveBeenCalledWith(
         `${host}/api/v1/delete/time_limited_alias`,
         expect.objectContaining({
@@ -428,7 +494,7 @@ describe("Mailcow client", () => {
       async ({ data }) => {
         jest.mocked(fetch).mockResolvedValueOnce(apiResponse(data))
 
-        await expect(deleteAlias(host, alias.address)).resolves.toBe(false)
+        await expect(deleteAlias(host, alias.address)).rejects.toThrow("Failed to delete alias")
       }
     )
   })

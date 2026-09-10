@@ -75,7 +75,7 @@ describe("user-session alias generation", () => {
     expect(generateAlias).toHaveBeenCalledWith(settings.host, {
       domain: settings.aliasDomain,
       description: "shop.example.org",
-      permanent: true
+      validityHours: undefined
     })
     expect(jest.mocked(generateAlias).mock.calls[0][1]).not.toHaveProperty(
       "validity"
@@ -134,8 +134,7 @@ describe("user-session alias generation", () => {
     expect(generateAlias).toHaveBeenCalledWith(settings.host, {
       domain: settings.aliasDomain,
       description: "shop.example.org",
-      validity: hours,
-      permanent: false
+      validityHours: hours
     })
   })
 

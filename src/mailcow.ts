@@ -133,17 +133,8 @@ export type MailcowAlias = v.InferOutput<typeof aliasSchema>
 export interface CreateAliasOptions {
   domain: string
   description: string
-  // Lifetime in hours; Mailcow defaults to one year when omitted.
-  validity?: number
-  permanent?: boolean
-}
-
-export function getAliasDurationOptions(
+  // Lifetime in hours; omitted for permanent aliases.
   validityHours?: number
-): Pick<CreateAliasOptions, "permanent" | "validity"> {
-  return validityHours === undefined
-    ? { permanent: true }
-    : { permanent: false, validity: validityHours }
 }
 
 export async function fetchAliases(host: string): Promise<MailcowAlias[]> {
@@ -161,12 +152,13 @@ export async function fetchAliases(host: string): Promise<MailcowAlias[]> {
   return v.parse(v.array(aliasSchema, aliasError), data)
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-}
+const mutationResponseSchema = v.pipe(
+  v.array(v.object({ type: v.literal("success") })),
+  v.minLength(1)
+)
 
-function mutationSucceeded(data: unknown): boolean {
-  return Array.isArray(data) && isRecord(data[0]) && data[0].type === "success"
+function requireMutationSuccess(data: unknown, message: string): void {
+  if (!v.safeParse(mutationResponseSchema, data).success) throw new Error(message)
 }
 
 export async function generateAlias(
@@ -174,6 +166,18 @@ export async function generateAlias(
   options: CreateAliasOptions
 ): Promise<MailcowAlias> {
   const { domain, description } = options
+  const validityHours = v.parse(
+    v.optional(v.pipe(v.number(), v.finite(), v.gtValue(0))),
+    options.validityHours,
+    { message: "Alias lifetime must be a positive, finite number of hours" }
+  )
+  const request = {
+    domain,
+    description,
+    ...(validityHours === undefined
+      ? { permanent: true }
+      : { permanent: false, validity: validityHours })
+  }
   const previousAddresses = new Set(
     (await fetchAliases(host)).map((alias) => alias.address)
   )
@@ -183,12 +187,11 @@ export async function generateAlias(
     "/api/v1/add/time_limited_alias",
     {
       method: "POST",
-      body: JSON.stringify(options)
+      body: JSON.stringify(request)
     }
   )
 
-  if (!mutationSucceeded(data))
-    throw new Error("Failed to generate alias")
+  requireMutationSuccess(data, "Failed to generate alias")
 
   // Creation returns a status without the server-generated address.
   const matches = (await fetchAliases(host)).filter(
@@ -206,12 +209,12 @@ export async function generateAlias(
 export async function deleteAlias(
   host: string,
   address: string
-): Promise<boolean> {
+): Promise<void> {
   const data = await mailcowJson(
     host,
     "/api/v1/delete/time_limited_alias",
     { method: "POST", body: JSON.stringify([address]) }
   )
 
-  return mutationSucceeded(data)
+  requireMutationSuccess(data, "Failed to delete alias")
 }

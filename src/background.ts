@@ -1,8 +1,4 @@
-import {
-  MailcowSessionError,
-  generateAlias,
-  getAliasDurationOptions
-} from "~mailcow"
+import { MailcowSessionError, generateAlias } from "~mailcow"
 import { DEFAULT_SETTINGS, requireSettings, type Settings } from "~settings"
 import { extensionStorage } from "~storage"
 
@@ -38,7 +34,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     const alias = await generateAlias(settings.host, {
       domain: settings.aliasDomain,
       description: site.hostname,
-      ...getAliasDurationOptions(settings.aliasValidityHours)
+      validityHours: settings.aliasValidityHours
     })
 
     // Copy in the originating tab, even if the active tab changed while loading.
