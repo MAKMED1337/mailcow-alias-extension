@@ -20,7 +20,7 @@ let root: Root
 let container: HTMLDivElement
 let listener: (
   changes: Record<string, chrome.storage.StorageChange>,
-  area: string
+  area: "sync" | "local" | "managed" | "session"
 ) => void
 const read = jest.fn<() => Promise<Record<string, string>>>()
 const write = jest.fn<() => Promise<void>>()

@@ -209,7 +209,7 @@ describe("user alias popup", () => {
   })
 
   it("creates an alias with the configured duration", async () => {
-    mockSettings.aliasValidityHours = 24
+    mockSettings = { ...mockSettings!, aliasValidityHours: 24 }
     await render()
     await act(async () => generateButton().click())
 
@@ -298,7 +298,7 @@ describe("user alias popup", () => {
     await act(async () => generateButton().click())
     expect(generateAlias).toHaveBeenCalledTimes(1)
 
-    mockSettings = { ...mockSettings, host: "https://other.example.com" }
+    mockSettings = { ...mockSettings!, host: "https://other.example.com" }
     jest.mocked(fetchAliases).mockResolvedValueOnce([])
     await render()
     await act(async () => resolveCreation(createdAlias))

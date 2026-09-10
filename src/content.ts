@@ -1,8 +1,14 @@
+import type { PlasmoCSConfig } from "plasmo"
+
 import {
   copyText,
   type CopyAcknowledgement,
   type CopyRequest
 } from "~clipboard"
+
+export const config: PlasmoCSConfig = {
+  matches: ["http://*/*", "https://*/*"]
+}
 
 chrome.runtime.onMessage.addListener(
   (request: unknown, _sender, sendResponse) => {

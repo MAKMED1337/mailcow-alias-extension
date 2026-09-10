@@ -1,58 +1,99 @@
 import type { CopyRequest, CopyAcknowledgement } from "~clipboard"
 import { MailcowSessionError, generateAlias } from "~mailcow"
-import { DEFAULT_SETTINGS, requireSettings, type Settings } from "~settings"
+import { requireSettings, type Settings } from "~settings"
 import { extensionStorage } from "~storage"
 import { buildWebsiteAliasOptions, getWebsiteHostname } from "~websiteAlias"
 
+function reportBrowserError() {
+  const error = chrome.runtime.lastError
+  if (error) console.error(error.message)
+}
+
+function browserAction(action: () => void) {
+  try {
+    action()
+  } catch (error) {
+    console.error(error)
+  }
+}
+
+function notify(id: string, title: string, message: string) {
+  browserAction(() =>
+    chrome.notifications.create(
+      id,
+      {
+        type: "basic",
+        iconUrl: chrome.runtime.getURL(
+          chrome.runtime.getManifest().icons?.["128"] ?? "icon128.png"
+        ),
+        title,
+        message
+      },
+      reportBrowserError
+    )
+  )
+}
+
 chrome.runtime.onInstalled.addListener(async (details) => {
+  if (details.reason !== "install" && details.reason !== "update") return
+  browserAction(() =>
+    chrome.contextMenus.removeAll(() => {
+      if (chrome.runtime.lastError) {
+        reportBrowserError()
+        return
+      }
+      browserAction(() =>
+        chrome.contextMenus.create(
+          {
+            title: "Generate Alias",
+            id: "generateAlias",
+            contexts: ["all"],
+            documentUrlPatterns: ["http://*/*", "https://*/*"]
+          },
+          reportBrowserError
+        )
+      )
+    })
+  )
   if (details.reason !== "install") return
-
-  await extensionStorage.set("settings", DEFAULT_SETTINGS)
-  await extensionStorage.set("initialSetup", true)
-  chrome.runtime.openOptionsPage()
-})
-
-chrome.contextMenus.create({
-  title: "Generate Alias",
-  id: "generateAlias",
-  contexts: ["all"]
+  try {
+    await extensionStorage.set("initialSetup", true)
+    browserAction(() => chrome.runtime.openOptionsPage(reportBrowserError))
+  } catch (error) {
+    notify(
+      "mailcow-setup-error",
+      "Could not open setup",
+      error instanceof Error ? error.message : "Settings storage failed"
+    )
+  }
 })
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId !== "generateAlias") return
-
-  let settings = await extensionStorage.get<Settings>("settings")
-  if (!settings?.host || !settings.aliasDomain) {
-    chrome.runtime.openOptionsPage()
-    return
-  }
-  if (tab?.id === undefined || !tab.url) return
-
+  if (info.menuItemId !== "generateAlias" || tab?.id === undefined) return
+  const hostname = getWebsiteHostname(tab.url)
+  if (!hostname) return
+  let settings: Settings | undefined
   try {
+    settings = await extensionStorage.get<Settings>("settings")
+    if (!settings?.host || !settings.aliasDomain) {
+      browserAction(() => chrome.runtime.openOptionsPage(reportBrowserError))
+      return
+    }
     settings = requireSettings(settings)
-    const hostname = getWebsiteHostname(tab.url)
-    if (!hostname) return
-
     const alias = await generateAlias(
       settings.host,
       buildWebsiteAliasOptions(settings, hostname)
     )
-
     const copyFailed = () =>
-      chrome.notifications.create(
+      notify(
         "mailcow-alias-copy-error",
-        {
-          type: "basic",
-          iconUrl: chrome.runtime.getURL(chrome.runtime.getManifest().icons["128"]),
-          title: "Alias created, but copying failed",
-          message: `${alias.address} is available in the extension's alias list. Copy it there.`
-        },
-        () => {
-          const error = chrome.runtime.lastError
-          if (error) console.error(error.message)
-        }
+        "Alias created, but copying failed",
+        `${alias.address} is available in the extension's alias list. Copy it there.`
       )
-    const request: CopyRequest = { message: "copyText", textToCopy: alias.address }
+    const request: CopyRequest = {
+      message: "copyText",
+      textToCopy: alias.address
+    }
     // Deliver to the originating tab and distinguish creation from copy failure.
     try {
       chrome.tabs.sendMessage(
@@ -66,24 +107,15 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     } catch {
       copyFailed()
     }
-
   } catch (error) {
-    chrome.notifications.create(
+    notify(
       "mailcow-alias-error",
-      {
-        type: "basic",
-        iconUrl: chrome.runtime.getURL(chrome.runtime.getManifest().icons["128"]),
-        title: "Could not create alias",
-        message:
-          error instanceof Error ? error.message : "Mailcow request failed"
-      },
-      () => {
-        const error = chrome.runtime.lastError
-        if (error) console.error(error.message)
-      }
+      "Could not create alias",
+      error instanceof Error ? error.message : "Mailcow request failed"
     )
-    if (error instanceof MailcowSessionError)
-      chrome.tabs.create({ url: settings.host })
-    else console.error(error)
+    if (error instanceof MailcowSessionError && settings) {
+      const url = settings.host
+      browserAction(() => chrome.tabs.create({ url }, reportBrowserError))
+    } else console.error(error)
   }
 })

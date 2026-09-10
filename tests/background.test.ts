@@ -23,9 +23,10 @@ jest.mock("~mailcow", () => ({
 // The shared browser mock does not provide the context-menu API.
 Object.assign(chrome, {
   notifications: { create: jest.fn() },
-  contextMenus: { create: jest.fn(), onClicked: { addListener: jest.fn() } }
+  contextMenus: { removeAll: jest.fn(), create: jest.fn(), onClicked: { addListener: jest.fn() } }
 })
 require("~background")
+const startupMenuCalls = jest.mocked(chrome.contextMenus.create).mock.calls.length
 
 const onInstalled = jest.mocked(chrome.runtime.onInstalled.addListener).mock
   .calls[0][0]
@@ -48,6 +49,7 @@ const tab = {
 describe("user-session alias generation", () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    jest.mocked(chrome.contextMenus.removeAll).mockReset().mockImplementation((callback) => callback?.())
     jest.mocked(chrome.tabs.sendMessage).mockReset()
     jest.mocked(chrome.runtime.getManifest).mockReturnValue({
       manifest_version: 3,
@@ -104,7 +106,7 @@ describe("user-session alias generation", () => {
       },
       expect.any(Function)
     )
-    expect(chrome.tabs.create).toHaveBeenCalledWith({ url: settings.host })
+    expect(chrome.tabs.create).toHaveBeenCalledWith({ url: settings.host }, expect.any(Function))
     expect(chrome.tabs.sendMessage).not.toHaveBeenCalled()
   })
 
@@ -216,13 +218,10 @@ describe("user-session alias generation", () => {
     expect(generateAlias).not.toHaveBeenCalled()
   })
 
-  it("initializes only the user-session settings on installation", async () => {
+  it("opens onboarding without overwriting settings on installation", async () => {
     await onInstalled({ reason: "install" } as chrome.runtime.InstalledDetails)
 
-    expect(mockSet).toHaveBeenCalledWith("settings", {
-      host: "",
-      aliasDomain: ""
-    })
+    expect(mockSet).not.toHaveBeenCalledWith("settings", expect.anything())
     expect(mockSet).toHaveBeenCalledWith("initialSetup", true)
     expect(chrome.runtime.openOptionsPage).toHaveBeenCalled()
   })
@@ -242,4 +241,80 @@ describe("user-session alias generation", () => {
     )
     jest.mocked(console.error).mockRestore()
   })
+  it("does not create menus on background startup", () => {
+    expect(startupMenuCalls).toBe(0)
+  })
+
+  it.each(["install", "update"])("registers website-only menus on %s", async (reason) => {
+    await onInstalled({ reason } as chrome.runtime.InstalledDetails)
+    expect(chrome.contextMenus.removeAll).toHaveBeenCalledTimes(1)
+    expect(chrome.contextMenus.create).toHaveBeenCalledWith({
+      id: "generateAlias", title: "Generate Alias", contexts: ["all"],
+      documentUrlPatterns: ["http://*/*", "https://*/*"]
+    }, expect.any(Function))
+    expect(mockSet).not.toHaveBeenCalledWith("settings", expect.anything())
+    if (reason === "update") {
+      expect(mockSet).not.toHaveBeenCalled()
+      expect(chrome.runtime.openOptionsPage).not.toHaveBeenCalled()
+    }
+  })
+
+  it("handles settings-read failures before creation", async () => {
+    const log = jest.spyOn(console, "error").mockImplementation(() => {})
+    mockGet.mockRejectedValueOnce(new Error("Storage unavailable"))
+    await onClicked(info, tab)
+    expect(generateAlias).not.toHaveBeenCalled()
+    expect(chrome.notifications.create).toHaveBeenCalledWith(
+      "mailcow-alias-error", expect.objectContaining({ message: "Storage unavailable" }), expect.any(Function)
+    )
+    log.mockRestore()
+  })
+
+  it("handles failed onboarding writes", async () => {
+    mockSet.mockRejectedValueOnce(new Error("Write failed"))
+    await onInstalled({ reason: "install" } as chrome.runtime.InstalledDetails)
+    expect(chrome.notifications.create).toHaveBeenCalledWith(
+      "mailcow-setup-error", expect.objectContaining({ message: "Write failed" }), expect.any(Function)
+    )
+    expect(chrome.runtime.openOptionsPage).not.toHaveBeenCalled()
+  })
+
+  it("handles menu callback errors", async () => {
+    const log = jest.spyOn(console, "error").mockImplementation(() => {})
+    jest.mocked(chrome.contextMenus.removeAll).mockImplementationOnce((callback) => {
+      Object.assign(chrome.runtime, { lastError: { message: "Menu unavailable" } })
+      try { callback?.() } finally { Object.assign(chrome.runtime, { lastError: undefined }) }
+    })
+    await onInstalled({ reason: "update" } as chrome.runtime.InstalledDetails)
+    expect(log).toHaveBeenCalledWith("Menu unavailable")
+    expect(chrome.contextMenus.create).not.toHaveBeenCalled()
+    log.mockRestore()
+  })
+
+  it("handles notification throws without losing session-expiry login", async () => {
+    const log = jest.spyOn(console, "error").mockImplementation(() => {})
+    jest.mocked(chrome.notifications.create).mockImplementationOnce(() => { throw new Error("Notifications unavailable") })
+    jest.mocked(generateAlias).mockRejectedValueOnce(new MailcowSessionError())
+    await onClicked(info, tab)
+    expect(chrome.tabs.create).toHaveBeenCalledWith({ url: settings.host }, expect.any(Function))
+    log.mockRestore()
+  })
+
+  it("consumes notification and login callback errors", async () => {
+    const log = jest.spyOn(console, "error").mockImplementation(() => {})
+    jest.mocked(generateAlias).mockRejectedValueOnce(new MailcowSessionError())
+    await onClicked(info, tab)
+    Object.assign(chrome.runtime, { lastError: { message: "Browser action failed" } })
+    try {
+      const notificationCallback = jest.mocked(chrome.notifications.create).mock.calls[0].at(-1)
+      if (typeof notificationCallback === "function") notificationCallback("")
+      jest.mocked(chrome.tabs.create).mock.calls[0][1]?.(tab)
+      expect(log).toHaveBeenCalledTimes(2)
+      expect(log).toHaveBeenCalledWith("Browser action failed")
+    } finally {
+      Object.assign(chrome.runtime, { lastError: undefined })
+      log.mockRestore()
+    }
+  })
+
 })
