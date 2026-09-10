@@ -21,6 +21,7 @@
     "@mantine/core": "^6.0.19",
     "@mantine/notifications": "^6.0.19",
     "@plasmohq/storage": "^1.7.2",
+    "copy-to-clipboard": "4.0.2",
     "dayjs": "^1.11.9",
     "plasmo": "0.83.0",
     "react": "18.2.0",

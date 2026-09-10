@@ -48,6 +48,7 @@ const tab = {
 describe("user-session alias generation", () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    jest.mocked(chrome.tabs.sendMessage).mockReset()
     jest.mocked(chrome.runtime.getManifest).mockReturnValue({
       manifest_version: 3,
       name: "Mailcow Aliases",
@@ -138,7 +139,7 @@ describe("user-session alias generation", () => {
     })
   })
 
-  it("reports message delivery errors from the browser callback", async () => {
+  it.each(["Receiving tab closed", "Could not establish connection. Receiving end does not exist."])("reports delivery error: %s", async (message) => {
     const log = jest.spyOn(console, "error").mockImplementation(() => {})
     const previousError = chrome.runtime.lastError
     try {
@@ -148,16 +149,57 @@ describe("user-session alias generation", () => {
         throw new Error("Missing sendMessage callback")
 
       Object.assign(chrome.runtime, {
-        lastError: { message: "Receiving tab closed" }
+        lastError: { message }
       })
       callback(undefined)
-      expect(log).toHaveBeenCalledWith("Receiving tab closed")
+      expect(chrome.notifications.create).toHaveBeenCalledWith(
+        "mailcow-alias-copy-error",
+        expect.objectContaining({ title: "Alias created, but copying failed", message: expect.stringContaining("random.words@example.com") }),
+        expect.any(Function)
+      )
+      expect(generateAlias).toHaveBeenCalledTimes(1)
     } finally {
       Object.assign(chrome.runtime, { lastError: previousError })
       log.mockRestore()
     }
   })
 
+  it.each([undefined, { copied: false }, { copied: "true" }])(
+    "notifies when copying is not acknowledged: %p",
+    async (response) => {
+      await onClicked(info, tab)
+      const callback = jest.mocked(chrome.tabs.sendMessage).mock.calls[0].at(-1)
+      if (typeof callback !== "function") throw new Error("Missing callback")
+      callback(response)
+      expect(chrome.notifications.create).toHaveBeenCalledWith(
+        "mailcow-alias-copy-error",
+        expect.objectContaining({ title: "Alias created, but copying failed" }),
+        expect.any(Function)
+      )
+      expect(generateAlias).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it("accepts successful copying acknowledgement", async () => {
+    await onClicked(info, tab)
+    const callback = jest.mocked(chrome.tabs.sendMessage).mock.calls[0].at(-1)
+    if (typeof callback !== "function") throw new Error("Missing callback")
+    callback({ copied: true })
+    expect(chrome.notifications.create).not.toHaveBeenCalled()
+  })
+
+  it("reports synchronous delivery failure without recreating the alias", async () => {
+    jest.mocked(chrome.tabs.sendMessage).mockImplementationOnce(() => {
+      throw new Error("Tab closed")
+    })
+    await onClicked(info, tab)
+    expect(chrome.notifications.create).toHaveBeenCalledWith(
+      "mailcow-alias-copy-error",
+      expect.objectContaining({ title: "Alias created, but copying failed" }),
+      expect.any(Function)
+    )
+    expect(generateAlias).toHaveBeenCalledTimes(1)
+  })
   it.each([undefined, { host: settings.host, aliasDomain: "" }])(
     "opens setup for missing configuration: %p",
     async (storedSettings) => {

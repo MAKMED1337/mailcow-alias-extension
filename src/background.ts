@@ -1,3 +1,4 @@
+import type { CopyRequest, CopyAcknowledgement } from "~clipboard"
 import { MailcowSessionError, generateAlias } from "~mailcow"
 import { DEFAULT_SETTINGS, requireSettings, type Settings } from "~settings"
 import { extensionStorage } from "~storage"
@@ -37,15 +38,35 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       buildWebsiteAliasOptions(settings, hostname)
     )
 
-    // Copy in the originating tab, even if the active tab changed while loading.
-    chrome.tabs.sendMessage(
-      tab.id,
-      { message: "copyText", textToCopy: alias.address },
-      () => {
-        const error = chrome.runtime.lastError
-        if (error) console.error(error.message)
-      }
-    )
+    const copyFailed = () =>
+      chrome.notifications.create(
+        "mailcow-alias-copy-error",
+        {
+          type: "basic",
+          iconUrl: chrome.runtime.getURL(chrome.runtime.getManifest().icons["128"]),
+          title: "Alias created, but copying failed",
+          message: `${alias.address} is available in the extension's alias list. Copy it there.`
+        },
+        () => {
+          const error = chrome.runtime.lastError
+          if (error) console.error(error.message)
+        }
+      )
+    const request: CopyRequest = { message: "copyText", textToCopy: alias.address }
+    // Deliver to the originating tab and distinguish creation from copy failure.
+    try {
+      chrome.tabs.sendMessage(
+        tab.id,
+        request,
+        (response: CopyAcknowledgement | undefined) => {
+          const error = chrome.runtime.lastError
+          if (error || response?.copied !== true) copyFailed()
+        }
+      )
+    } catch {
+      copyFailed()
+    }
+
   } catch (error) {
     chrome.notifications.create(
       "mailcow-alias-error",
