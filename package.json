@@ -27,7 +27,8 @@
     "plasmo": "0.83.0",
     "react": "18.2.0",
     "react-dom": "18.2.0",
-    "tabler-icons-react": "^1.56.0"
+    "tabler-icons-react": "^1.56.0",
+    "valibot": "1.5.0"
   },
   "devDependencies": {
     "@jest/globals": "^29.6.2",

@@ -41,6 +41,9 @@ importers:
       tabler-icons-react:
         specifier: ^1.56.0
         version: 1.56.0(react@18.2.0)
+      valibot:
+        specifier: 1.5.0
+        version: 1.5.0(typescript@5.1.6)
     devDependencies:
       '@jest/globals':
         specifier: ^29.6.2
@@ -4794,6 +4797,14 @@ packages:
   v8-to-istanbul@9.1.0:
     resolution: {integrity: sha512-6z3GW9x8G1gd+JIIgQQQxXuiJtCXeAjp6RaPEPLv62mH3iPHPxV6W3robxtCzNErRo6ZwTmzWhsbNvjyEBKzKA==}
     engines: {node: '>=10.12.0'}
+
+  valibot@1.5.0:
+    resolution: {integrity: sha512-nil6AkP2TChWL43Z5uJ6GTxX01CUA+g8LWUM+N/rB9NBbkUMaUsi9PUNzlUPgoKASgmx9f7eGOYpJ04/fSa6FQ==}
+    peerDependencies:
+      typescript: '>=5'
+    peerDependenciesMeta:
+      typescript:
+        optional: true
 
   vue@3.3.4:
     resolution: {integrity: sha512-VTyEYn3yvIeY1Py0WaYGZsXnz3y5UnGi62GjVEqvEGPl6nxbOrCXbVOTQWBEJUqAyTUk2uJ5JLVnYJ6ZzGbrSw==}
@@ -10498,6 +10509,10 @@ snapshots:
       '@jridgewell/trace-mapping': 0.3.19
       '@types/istanbul-lib-coverage': 2.0.4
       convert-source-map: 1.9.0
+
+  valibot@1.5.0(typescript@5.1.6):
+    optionalDependencies:
+      typescript: 5.1.6
 
   vue@3.3.4:
     dependencies:

@@ -25,7 +25,7 @@ interface AliasRowProps {
 export function AliasRow({ host, alias, setAliases }: AliasRowProps) {
   const [loading, setLoading] = useState(false)
   const active =
-    Number(alias.permanent) !== 0 || Number(alias.validity) * 1000 > Date.now()
+    alias.permanent || alias.validity * 1000 > Date.now()
 
   // TODO smooth animations for deletions and generating aliases
   // TODO possibly an undo button after delete that stays until you close the popup

@@ -46,8 +46,8 @@ const alias: MailcowAlias = {
   address: "random.words@example.com",
   goto: "user@example.com",
   description: "shop.example.org",
-  validity: "0",
-  permanent: "1",
+  validity: 0,
+  permanent: true,
   created: new Date(2026, 8, 8, 3)
 }
 const createdAlias = { ...alias, address: "new.words@example.com" }
@@ -390,4 +390,25 @@ describe("user alias popup", () => {
     expect(container.querySelector('a[href="/options.html"]')).not.toBeNull()
   })
 
+  it.each([
+    { permanent: true, validity: 0, expired: false },
+    { permanent: false, validity: 2000000001, expired: false },
+    { permanent: false, validity: 2000000000, expired: true },
+    { permanent: false, validity: 0, expired: true }
+  ])(
+    "styles normalized alias expiration: %p",
+    async ({ permanent, validity, expired }) => {
+      jest.spyOn(Date, "now").mockReturnValue(2000000000000)
+      jest
+        .mocked(fetchAliases)
+        .mockResolvedValueOnce([{ ...alias, permanent, validity }])
+      await render()
+      const address = Array.from(container.querySelectorAll("td div")).find(
+        (element) => element.textContent === alias.address
+      )!
+      expect(getComputedStyle(address).textDecoration).toBe(
+        expired ? "line-through" : "none"
+      )
+    }
+  )
 })

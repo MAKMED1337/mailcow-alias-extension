@@ -63,7 +63,7 @@ describe("user-session alias generation", () => {
       address: "random.words@example.com",
       goto: "user@example.com",
       description: "shop.example.org",
-      permanent: 1,
+      permanent: true,
       validity: 0,
       created: new Date()
     })

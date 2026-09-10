@@ -35,3 +35,5 @@ Run `pnpm check` for type checking and tests, and `pnpm lint:firefox` after buil
 Settings stay in browser-local storage. Missing settings open initial setup without writing defaults. If reading settings fails, use **Retry loading settings** in the popup or options page; saving is disabled until loading succeeds. Changes saved in another extension view appear automatically.
 
 Mailcow hosts must use HTTPS (URLs containing credentials are rejected). Alias generation works on both HTTP and HTTPS websites. Invalid saved host, domain, or duration settings must be corrected in options; they are not silently replaced. Saving checks both the signed-in account and alias access before persisting changes. Failed saves keep your draft for correction or retry.
+
+Alias responses are validated with Valibot schemas before display; TypeScript alias types are inferred from those schemas. Invalid fields produce a load error instead of partially rendering the list. Mailcow numeric/string permanence flags and expiration timestamps are normalized internally; aliases expire at their timestamp unless marked permanent. Creation dates retain the browser's existing date interpretation.

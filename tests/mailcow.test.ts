@@ -177,6 +177,8 @@ describe("Mailcow client", () => {
     }
     const alias: MailcowAlias = {
       ...aliasResponse,
+      validity: 0,
+      permanent: true,
       created: new Date(2026, 8, 8, 3)
     }
     const options = {
@@ -227,6 +229,99 @@ describe("Mailcow client", () => {
       await expect(fetchAliases(host)).rejects.toThrow(
         "Mailcow did not return aliases"
       )
+    })
+
+    it.each([
+      [true, true],
+      [false, false],
+      [1, true],
+      [0, false],
+      ["1", true],
+      ["0", false]
+    ])("normalizes permanence %p", async (permanent, expected) => {
+      jest
+        .mocked(fetch)
+        .mockResolvedValueOnce(apiResponse([{ ...aliasResponse, permanent }]))
+      await expect(fetchAliases(host)).resolves.toEqual([
+        { ...alias, permanent: expected }
+      ])
+    })
+
+    it.each([0, "0", 1788840000, "1788840000", "1788840000.5"])(
+      "normalizes expiration %p to epoch seconds",
+      async (validity) => {
+        jest
+          .mocked(fetch)
+          .mockResolvedValueOnce(
+            apiResponse([{ ...aliasResponse, validity, permanent: "0" }])
+          )
+        await expect(fetchAliases(host)).resolves.toEqual([
+          { ...alias, validity: Number(validity), permanent: false }
+        ])
+      }
+    )
+
+    it.each([
+      { address: null },
+      { address: "" },
+      { address: "   " },
+      { goto: {} },
+      { goto: undefined },
+      { goto: "" },
+      { description: [] },
+      { description: null },
+      { description: undefined },
+      { created: 1788840000 },
+      { created: null },
+      { permanent: "true" },
+      { permanent: "false" },
+      { permanent: 2 },
+      { permanent: null },
+      { permanent: undefined },
+      { permanent: {} },
+      { validity: null },
+      { validity: undefined },
+      { validity: true },
+      { validity: "" },
+      { validity: " " },
+      { validity: "tomorrow" },
+      { validity: -1 },
+      { validity: "-1" },
+      { validity: Infinity },
+      { validity: "Infinity" },
+      { validity: "1e999" },
+      { validity: NaN },
+      { validity: [] },
+      { validity: "0x10" }
+    ])("rejects malformed consumed fields: %p", async (fields) => {
+      jest
+        .mocked(fetch)
+        .mockResolvedValueOnce(apiResponse([{ ...aliasResponse, ...fields }]))
+      await expect(fetchAliases(host)).rejects.toThrow("Mailcow")
+    })
+
+    it("allows an empty description and excludes unconsumed server fields", async () => {
+      jest
+        .mocked(fetch)
+        .mockResolvedValueOnce(
+          apiResponse([
+            { ...aliasResponse, description: "", extra: { nested: true } }
+          ])
+        )
+      await expect(fetchAliases(host)).resolves.toEqual([
+        { ...alias, description: "" }
+      ])
+    })
+
+    it("rejects malformed JSON and clears the request timeout", async () => {
+      jest.mocked(fetch).mockResolvedValueOnce(
+        jsonResponse({
+          json: async () => {
+            throw new SyntaxError("Invalid JSON")
+          }
+        })
+      )
+      await expect(fetchAliases(host)).rejects.toThrow("Invalid JSON")
     })
 
     it("creates an alias and finds its address without reusing an existing match", async () => {

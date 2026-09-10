@@ -1,3 +1,5 @@
+import * as v from "valibot"
+
 export class MailcowSessionError extends Error {
   constructor(message = "Your Mailcow session has expired. Sign in again.") {
     super(message)
@@ -43,12 +45,12 @@ async function mailcowRequest<T>(
   }
 }
 
-export function mailcowJson<T>(
+export function mailcowJson(
   host: string,
   path: string,
   init: RequestInit = {}
-): Promise<T> {
-  return mailcowRequest<T>(
+): Promise<unknown> {
+  return mailcowRequest<unknown>(
     host,
     path,
     async (response) => {
@@ -83,19 +85,50 @@ export async function detectMailcowAccount(
   return { username, primaryDomain: username.slice(separator + 1).toLowerCase() }
 }
 
-export interface MailcowAlias {
-  address: string
-  goto: string
-  description: string
-  // Expiration as a Unix timestamp in seconds.
-  validity: number | string
-  permanent: number | string
-  created: Date
-}
+const aliasError = "Mailcow did not return aliases"
+const expirationError = "Mailcow returned an invalid alias expiration"
+const addressSchema = v.pipe(
+  v.string(aliasError),
+  v.check((value) => value.trim().length > 0, aliasError)
+)
+const aliasSchema = v.object(
+  {
+    address: addressSchema,
+    goto: addressSchema,
+    description: v.string(aliasError),
+    created: v.pipe(
+      v.string(aliasError),
+      v.transform((value) => new Date(value)),
+      v.check(
+        (date) => !Number.isNaN(date.getTime()),
+        "Mailcow returned an invalid alias creation date"
+      )
+    ),
+    permanent: v.pipe(
+      v.union(
+        [v.boolean(), v.picklist([0, 1, "0", "1"])],
+        "Mailcow returned invalid alias permanence"
+      ),
+      v.transform((value) => value === true || value === 1 || value === "1")
+    ),
+    // Expiration as a Unix timestamp in seconds.
+    validity: v.pipe(
+      v.union(
+        [
+          v.number(),
+          v.pipe(v.string(), v.regex(/^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/, expirationError))
+        ],
+        expirationError
+      ),
+      v.transform(Number),
+      v.finite(expirationError),
+      v.minValue(0, expirationError)
+    )
+  },
+  aliasError
+)
 
-interface MailcowAliasResponse extends Omit<MailcowAlias, "created"> {
-  created: string
-}
+export type MailcowAlias = v.InferOutput<typeof aliasSchema>
 
 export interface CreateAliasOptions {
   domain: string
@@ -114,9 +147,7 @@ export function getAliasDurationOptions(
 }
 
 export async function fetchAliases(host: string): Promise<MailcowAlias[]> {
-  const data = await mailcowJson<
-    MailcowAliasResponse[] | Record<string, never>
-  >(host, "/api/v1/get/time_limited_aliases")
+  const data = await mailcowJson(host, "/api/v1/get/time_limited_aliases")
 
   // Mailcow serializes an empty result as an object, not an array.
   if (
@@ -127,24 +158,15 @@ export async function fetchAliases(host: string): Promise<MailcowAlias[]> {
   )
     return []
 
-  if (
-    !Array.isArray(data) ||
-    data.some(
-      (alias) =>
-        !alias ||
-        typeof alias.address !== "string" ||
-        typeof alias.created !== "string"
-    )
-  )
-    throw new Error("Mailcow did not return aliases")
+  return v.parse(v.array(aliasSchema, aliasError), data)
+}
 
-  return data.map((alias) => {
-    const created = new Date(alias.created)
-    if (Number.isNaN(created.getTime()))
-      throw new Error("Mailcow returned an invalid alias creation date")
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+}
 
-    return { ...alias, created }
-  })
+function mutationSucceeded(data: unknown): boolean {
+  return Array.isArray(data) && isRecord(data[0]) && data[0].type === "success"
 }
 
 export async function generateAlias(
@@ -156,7 +178,7 @@ export async function generateAlias(
     (await fetchAliases(host)).map((alias) => alias.address)
   )
 
-  const data = await mailcowJson<{ type: string }[]>(
+  const data = await mailcowJson(
     host,
     "/api/v1/add/time_limited_alias",
     {
@@ -165,7 +187,7 @@ export async function generateAlias(
     }
   )
 
-  if (!Array.isArray(data) || data[0]?.type !== "success")
+  if (!mutationSucceeded(data))
     throw new Error("Failed to generate alias")
 
   // Creation returns a status without the server-generated address.
@@ -185,11 +207,11 @@ export async function deleteAlias(
   host: string,
   address: string
 ): Promise<boolean> {
-  const data = await mailcowJson<{ type: string }[]>(
+  const data = await mailcowJson(
     host,
     "/api/v1/delete/time_limited_alias",
     { method: "POST", body: JSON.stringify([address]) }
   )
 
-  return Array.isArray(data) && data[0]?.type === "success"
+  return mutationSucceeded(data)
 }
