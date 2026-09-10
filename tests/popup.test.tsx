@@ -52,6 +52,13 @@ const alias: MailcowAlias = {
 }
 const createdAlias = { ...alias, address: "new.words@example.com" }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (error: Error) => void
+  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no })
+  return { promise, resolve, reject }
+}
+
 describe("user alias popup", () => {
   let container: HTMLDivElement
   let root: Root
@@ -416,4 +423,98 @@ describe("user alias popup", () => {
       )
     }
   )
+  it.each(["success", "failure"])(
+    "ignores creation %s after A → B → A while a new request is pending",
+    async (result) => {
+      const oldRequest = deferred<MailcowAlias>()
+      const newRequest = deferred<MailcowAlias>()
+      jest
+        .mocked(generateAlias)
+        .mockReturnValueOnce(oldRequest.promise)
+        .mockReturnValueOnce(newRequest.promise)
+      await render()
+      await enterDescription("Retained note")
+      await act(async () => {
+        generateButton().click()
+        generateButton().click()
+      })
+      expect(generateAlias).toHaveBeenCalledTimes(1)
+      mockSettings = { ...mockSettings!, host: "https://other.example.com" }
+      await render()
+      mockSettings = { ...mockSettings!, host }
+      await render()
+      await act(async () => generateButton().click())
+      await act(async () => {
+        if (result === "success") oldRequest.resolve(createdAlias)
+        else oldRequest.reject(new MailcowSessionError())
+      })
+      expect(generateButton().disabled).toBe(true)
+      expect(container.textContent).not.toContain(createdAlias.address)
+      expect(mockWriteText).not.toHaveBeenCalled()
+      expect(notifications.show).not.toHaveBeenCalled()
+      expect(chrome.tabs.create).not.toHaveBeenCalled()
+      expect(container.querySelector("input")!.value).toBe("Retained note")
+      await act(async () => newRequest.resolve(createdAlias))
+      expect(container.textContent).toContain(createdAlias.address)
+      expect(generateButton().disabled).toBe(false)
+    }
+  )
+
+  it.each(["success", "failure"])(
+    "ignores creation %s after unmount",
+    async (result) => {
+      const request = deferred<MailcowAlias>()
+      jest.mocked(generateAlias).mockReturnValueOnce(request.promise)
+      await render()
+      await act(async () => generateButton().click())
+      await act(async () => root.unmount())
+      await act(async () => {
+        if (result === "success") request.resolve(createdAlias)
+        else request.reject(new MailcowSessionError())
+      })
+      expect(mockWriteText).not.toHaveBeenCalled()
+      expect(notifications.show).not.toHaveBeenCalled()
+      expect(chrome.tabs.create).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
+    "switch success",
+    "switch failure",
+    "unmount success",
+    "unmount failure"
+  ])("suppresses delayed clipboard notifications after %s", async (change) => {
+    const copy = deferred<void>()
+    mockWriteText.mockReturnValueOnce(copy.promise)
+    await render()
+    await act(async () => generateButton().click())
+    expect(container.textContent).toContain(createdAlias.address)
+    if (change.startsWith("unmount")) await act(async () => root.unmount())
+    else {
+      mockSettings = { ...mockSettings!, host: "https://other.example.com" }
+      await render()
+      mockSettings = { ...mockSettings!, host }
+      await render()
+    }
+    await act(async () => {
+      if (change.endsWith("success")) copy.resolve()
+      else copy.reject(new Error("Copy failed"))
+    })
+    expect(notifications.show).not.toHaveBeenCalled()
+    expect(generateAlias).toHaveBeenCalledTimes(1)
+  })
+
+  it("ignores alias loading after A → B → A", async () => {
+    const request = deferred<MailcowAlias[]>()
+    jest.mocked(fetchAliases).mockReturnValueOnce(request.promise)
+    await render()
+    mockSettings = { ...mockSettings!, host: "https://other.example.com" }
+    await render()
+    mockSettings = { ...mockSettings!, host }
+    jest.mocked(fetchAliases).mockResolvedValueOnce([])
+    await render()
+    await act(async () => request.resolve([alias]))
+    expect(container.textContent).not.toContain(alias.address)
+  })
+
 })

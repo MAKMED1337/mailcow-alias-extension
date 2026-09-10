@@ -6,34 +6,28 @@ import {
   Text,
   TextInput
 } from "@mantine/core"
-import { notifications } from "@mantine/notifications"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { AlertCircle } from "tabler-icons-react"
 import { AliasTable } from "~Components/AliasTable"
-import {
-  type MailcowAlias,
-  MailcowSessionError,
-  fetchAliases,
-  generateAlias
-} from "~mailcow"
+import { MailcowSessionError } from "~mailcow"
+import { useAliases } from "~useAliases"
 import { ThemeProvider } from "~theme"
 import { validateSettings } from "~settings"
 import { useSettings } from "~useSettings"
-import { buildWebsiteAliasOptions, getWebsiteHostname } from "~websiteAlias"
+import { getWebsiteHostname } from "~websiteAlias"
 
 export default function IndexPopup() {
-  const [aliases, setAliases] = useState<MailcowAlias[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<Error>()
   const [siteHostname, setSiteHostname] = useState<string>()
-  const [note, setNote] = useState("")
-  const [generating, setGenerating] = useState(false)
-  const currentHost = useRef<string>()
 
   const { settings, settingsLoading, settingsError, reloadSettings } = useSettings()
   const configuration = validateSettings(settings, true)
   const configurationError = Object.values(configuration.errors).filter(Boolean).join(" ")
   const { host, aliasDomain } = configuration.settings
+
+  const { aliases, setAliases, loading, error, note, setNote, generating, createAlias } = useAliases(
+    configuration.settings,
+    !settingsLoading && !settingsError && configuration.valid
+  )
 
   useEffect(() => {
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
@@ -41,79 +35,6 @@ export default function IndexPopup() {
       setSiteHostname(getWebsiteHostname(tabs[0]?.url))
     })
   }, [])
-
-  useEffect(() => {
-    currentHost.current = host
-    setGenerating(false)
-    setAliases([])
-    setError(undefined)
-    if (settingsLoading || settingsError || !configuration.valid || !host) {
-      setLoading(false)
-      return
-    }
-
-    let cancelled = false
-    setLoading(true)
-    fetchAliases(host)
-      .then((aliases) => {
-        if (!cancelled) setAliases(aliases)
-      })
-      .catch((error: unknown) => {
-        if (!cancelled)
-          setError(
-            error instanceof Error ? error : new Error("Failed to load aliases")
-          )
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-
-    return () => {
-      cancelled = true
-      currentHost.current = undefined
-    }
-  }, [host, settingsLoading, settingsError, configuration.valid])
-
-  async function createAlias() {
-    if (!host || !aliasDomain || !siteHostname || generating) return
-    setGenerating(true)
-    try {
-      const alias = await generateAlias(
-        host,
-        buildWebsiteAliasOptions(configuration.settings, siteHostname, note)
-      )
-      if (currentHost.current !== host) return
-      setAliases((aliases) => [alias, ...aliases])
-      setNote("")
-
-      try {
-        await navigator.clipboard.writeText(alias.address)
-        notifications.show({
-          title: "Alias created and copied",
-          message: alias.address,
-          color: "green"
-        })
-      } catch {
-        notifications.show({
-          title: "Alias created, but copying failed",
-          message: "You can copy the address from the alias list.",
-          color: "yellow"
-        })
-      }
-    } catch (error) {
-      if (currentHost.current !== host) return
-      notifications.show({
-        title: "Could not create alias",
-        message:
-          error instanceof Error ? error.message : "Mailcow request failed",
-        color: "red"
-      })
-      if (error instanceof MailcowSessionError)
-        chrome.tabs.create({ url: host })
-    } finally {
-      if (currentHost.current === host) setGenerating(false)
-    }
-  }
 
   return (
     <ThemeProvider>
@@ -158,7 +79,7 @@ export default function IndexPopup() {
                   generating || loading || !siteHostname || !aliasDomain
                 }
                 loading={generating}
-                onClick={createAlias}>
+                onClick={() => createAlias(siteHostname)}>
                 Generate Alias
               </Button>
             </Group>
