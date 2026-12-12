@@ -99,6 +99,22 @@ export default function IndexPopup() {
               deleting={deleting}
               onDelete={removeAlias}
             />
+            <Group p="sm">
+              <Button
+                variant="light"
+                onClick={() => {
+                  const params = new URLSearchParams(
+                    siteHostname ? { site: siteHostname } : {}
+                  )
+                  chrome.tabs.create({
+                    url: `${chrome.runtime.getURL(
+                      "tabs/code-finder.html"
+                    )}?${params}`
+                  })
+                }}>
+                Find login code
+              </Button>
+            </Group>
           </>
         ) : (
           <Alert
