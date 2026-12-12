@@ -14,6 +14,7 @@ import { notifications } from "@mantine/notifications"
 import { useEffect, useState } from "react"
 
 import { useStorage } from "@plasmohq/storage/hook"
+
 import {
   type MailcowAccount,
   detectMailcowAccount,

@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs"
 import { spawnSync } from "node:child_process"
+import { readFileSync } from "node:fs"
 
 const sourceDir = "build/firefox-mv2-prod"
 let manifest
@@ -20,10 +20,9 @@ if (!id || id === "mailcow-alias@example.tld") {
 
 // React DOM's bundled innerHTML warnings remain visible for review.
 // web-ext exits nonzero for validation errors; warnings alone do not fail CI.
-const result = spawnSync(
-  "web-ext",
-  ["lint", "--source-dir", sourceDir],
-  { stdio: "inherit", shell: process.platform === "win32" }
-)
+const result = spawnSync("web-ext", ["lint", "--source-dir", sourceDir], {
+  stdio: "inherit",
+  shell: process.platform === "win32"
+})
 if (result.error) console.error(result.error.message)
 process.exit(result.status ?? 1)

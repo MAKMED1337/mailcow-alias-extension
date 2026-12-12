@@ -72,7 +72,9 @@ export interface MailcowAccount {
 export async function detectMailcowAccount(
   host: string
 ): Promise<MailcowAccount> {
-  const html = await mailcowRequest(host, "/user", (response) => response.text())
+  const html = await mailcowRequest(host, "/user", (response) =>
+    response.text()
+  )
   const document = new DOMParser().parseFromString(html, "text/html")
   // The first text node excludes the administrator's name during delegated login.
   const username = document
@@ -82,7 +84,10 @@ export async function detectMailcowAccount(
   if (!username || separator < 1 || separator === username.length - 1)
     throw new MailcowSessionError()
 
-  return { username, primaryDomain: username.slice(separator + 1).toLowerCase() }
+  return {
+    username,
+    primaryDomain: username.slice(separator + 1).toLowerCase()
+  }
 }
 
 const aliasError = "Mailcow did not return aliases"
@@ -116,7 +121,10 @@ const aliasSchema = v.object(
       v.union(
         [
           v.number(),
-          v.pipe(v.string(), v.regex(/^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/, expirationError))
+          v.pipe(
+            v.string(),
+            v.regex(/^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/, expirationError)
+          )
         ],
         expirationError
       ),
@@ -158,7 +166,8 @@ const mutationResponseSchema = v.pipe(
 )
 
 function requireMutationSuccess(data: unknown, message: string): void {
-  if (!v.safeParse(mutationResponseSchema, data).success) throw new Error(message)
+  if (!v.safeParse(mutationResponseSchema, data).success)
+    throw new Error(message)
 }
 
 export async function generateAlias(
@@ -182,14 +191,10 @@ export async function generateAlias(
     (await fetchAliases(host)).map((alias) => alias.address)
   )
 
-  const data = await mailcowJson(
-    host,
-    "/api/v1/add/time_limited_alias",
-    {
-      method: "POST",
-      body: JSON.stringify(request)
-    }
-  )
+  const data = await mailcowJson(host, "/api/v1/add/time_limited_alias", {
+    method: "POST",
+    body: JSON.stringify(request)
+  })
 
   requireMutationSuccess(data, "Failed to generate alias")
 
@@ -210,11 +215,10 @@ export async function deleteAlias(
   host: string,
   address: string
 ): Promise<void> {
-  const data = await mailcowJson(
-    host,
-    "/api/v1/delete/time_limited_alias",
-    { method: "POST", body: JSON.stringify([address]) }
-  )
+  const data = await mailcowJson(host, "/api/v1/delete/time_limited_alias", {
+    method: "POST",
+    body: JSON.stringify([address])
+  })
 
   requireMutationSuccess(data, "Failed to delete alias")
 }

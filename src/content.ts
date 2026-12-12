@@ -1,9 +1,9 @@
 import type { PlasmoCSConfig } from "plasmo"
 
 import {
-  copyText,
   type CopyAcknowledgement,
-  type CopyRequest
+  type CopyRequest,
+  copyText
 } from "~clipboard"
 
 export const config: PlasmoCSConfig = {

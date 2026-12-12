@@ -1,6 +1,6 @@
-import type { CopyRequest, CopyAcknowledgement } from "~clipboard"
+import type { CopyAcknowledgement, CopyRequest } from "~clipboard"
 import { MailcowSessionError, generateAlias } from "~mailcow"
-import { requireSettings, type Settings } from "~settings"
+import { type Settings, requireSettings } from "~settings"
 import { extensionStorage } from "~storage"
 import { buildWebsiteAliasOptions, getWebsiteHostname } from "~websiteAlias"
 

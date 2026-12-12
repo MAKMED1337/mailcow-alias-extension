@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+
+pnpm run build:firefox
+pnpm lint:firefox
+pnpm build --zip

@@ -43,7 +43,9 @@ export function useAliases(settings: Settings, ready: boolean) {
   const creation = useAliasCreation(settings, ready, loading, addAlias)
 
   const removeFromList = useCallback((address: string) => {
-    setAliases((aliases) => aliases.filter((alias) => alias.address !== address))
+    setAliases((aliases) =>
+      aliases.filter((alias) => alias.address !== address)
+    )
   }, [])
   const deletion = useAliasDeletion(settings.host, ready, removeFromList)
 

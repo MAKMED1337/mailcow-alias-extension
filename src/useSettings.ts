@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 
-import { DEFAULT_SETTINGS, requireSettings, type Settings } from "~settings"
+import { DEFAULT_SETTINGS, type Settings, requireSettings } from "~settings"
 import { extensionStorage } from "~storage"
 
 export function useSettings() {

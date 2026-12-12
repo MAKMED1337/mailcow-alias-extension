@@ -8,7 +8,7 @@ import {
 } from "@jest/globals"
 import { notifications } from "@mantine/notifications"
 import type { PropsWithChildren } from "react"
-import { createRoot, type Root } from "react-dom/client"
+import { type Root, createRoot } from "react-dom/client"
 import { Simulate, act } from "react-dom/test-utils"
 
 import {
@@ -55,7 +55,10 @@ const createdAlias = { ...alias, address: "new.words@example.com" }
 function deferred<T>() {
   let resolve!: (value: T) => void
   let reject!: (error: Error) => void
-  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no })
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes
+    reject = no
+  })
   return { promise, resolve, reject }
 }
 
@@ -152,9 +155,11 @@ describe("user alias popup", () => {
 
   it("renders HTML in Mailcow alias fields as text", async () => {
     const payload = '<img src="x" onerror="alert(1)">'
-    jest.mocked(fetchAliases).mockResolvedValueOnce([
-      { ...alias, address: payload, goto: payload, description: payload }
-    ])
+    jest
+      .mocked(fetchAliases)
+      .mockResolvedValueOnce([
+        { ...alias, address: payload, goto: payload, description: payload }
+      ])
     await render()
 
     const row = container.querySelector("tbody tr")!
@@ -211,7 +216,9 @@ describe("user alias popup", () => {
     await render()
     await act(async () => generateButton().click())
     expect(generateAlias).toHaveBeenCalledWith(host, {
-      domain: "example.com", description: "shop.example.org", validityHours: undefined
+      domain: "example.com",
+      description: "shop.example.org",
+      validityHours: undefined
     })
   })
 
@@ -327,13 +334,16 @@ describe("user alias popup", () => {
     expect(container.textContent).toContain(alias.address)
   })
 
-  it.each([undefined, DEFAULT_SETTINGS])("opens setup for %p", async (settings) => {
-    mockSettings = settings
-    await render()
+  it.each([undefined, DEFAULT_SETTINGS])(
+    "opens setup for %p",
+    async (settings) => {
+      mockSettings = settings
+      await render()
 
-    expect(fetchAliases).not.toHaveBeenCalled()
-    expect(container.querySelector('a[href="/options.html"]')).not.toBeNull()
-  })
+      expect(fetchAliases).not.toHaveBeenCalled()
+      expect(container.querySelector('a[href="/options.html"]')).not.toBeNull()
+    }
+  )
 
   it("offers the configured Mailcow login when the session expires", async () => {
     jest.mocked(fetchAliases).mockRejectedValueOnce(new MailcowSessionError())
@@ -395,7 +405,10 @@ describe("user alias popup", () => {
     }
   )
   it("shows setup guidance without fetching for an HTTP Mailcow host", async () => {
-    mockSettings = { host: "http://mail.example.com", aliasDomain: "example.com" }
+    mockSettings = {
+      host: "http://mail.example.com",
+      aliasDomain: "example.com"
+    }
     await render()
     expect(fetchAliases).not.toHaveBeenCalled()
     expect(container.textContent).toContain("HTTPS")
@@ -590,7 +603,8 @@ describe("user alias popup", () => {
       rows[0].querySelector<HTMLButtonElement>('[aria-label="Delete"]')!.click()
     )
     expect(
-      rows[1].querySelector<HTMLButtonElement>('[aria-label="Delete"]')!.disabled
+      rows[1].querySelector<HTMLButtonElement>('[aria-label="Delete"]')!
+        .disabled
     ).toBe(false)
     await act(async () =>
       rows[1].querySelector<HTMLButtonElement>('[aria-label="Delete"]')!.click()
@@ -599,7 +613,8 @@ describe("user alias popup", () => {
     expect(container.textContent).toContain(newer.address)
     expect(container.textContent).not.toContain(alias.address)
     await act(async () => request.resolve())
-    expect(container.textContent).toContain("No aliases found for this mailbox.")
+    expect(container.textContent).toContain(
+      "No aliases found for this mailbox."
+    )
   })
-
 })

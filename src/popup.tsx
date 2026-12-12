@@ -1,30 +1,38 @@
-import {
-  Alert,
-  Button,
-  Group,
-  Skeleton,
-  Text,
-  TextInput
-} from "@mantine/core"
+import { Alert, Button, Group, Skeleton, Text, TextInput } from "@mantine/core"
 import { useEffect, useState } from "react"
 import { AlertCircle } from "tabler-icons-react"
+
 import { AliasTable } from "~Components/AliasTable"
 import { MailcowSessionError } from "~mailcow"
-import { useAliases } from "~useAliases"
-import { ThemeProvider } from "~theme"
 import { validateSettings } from "~settings"
+import { ThemeProvider } from "~theme"
+import { useAliases } from "~useAliases"
 import { useSettings } from "~useSettings"
 import { getWebsiteHostname } from "~websiteAlias"
 
 export default function IndexPopup() {
   const [siteHostname, setSiteHostname] = useState<string>()
 
-  const { settings, settingsLoading, settingsError, reloadSettings } = useSettings()
+  const { settings, settingsLoading, settingsError, reloadSettings } =
+    useSettings()
   const configuration = validateSettings(settings, true)
-  const configurationError = Object.values(configuration.errors).filter(Boolean).join(" ")
+  const configurationError = Object.values(configuration.errors)
+    .filter(Boolean)
+    .join(" ")
   const { host } = configuration.settings
 
-  const { aliases, deleting, removeAlias, loading, error, note, setNote, generating, createAlias, canCreateAliases } = useAliases(
+  const {
+    aliases,
+    deleting,
+    removeAlias,
+    loading,
+    error,
+    note,
+    setNote,
+    generating,
+    createAlias,
+    canCreateAliases
+  } = useAliases(
     configuration.settings,
     !settingsLoading && !settingsError && configuration.valid
   )
@@ -48,7 +56,10 @@ export default function IndexPopup() {
           </Alert>
         ) : !configuration.valid && settings.host ? (
           <Alert title="Check Mailcow configuration" color="yellow">
-            {configurationError} <a href="/options.html" target="_blank">Open options</a>
+            {configurationError}{" "}
+            <a href="/options.html" target="_blank">
+              Open options
+            </a>
           </Alert>
         ) : error ? (
           <Alert
@@ -83,7 +94,11 @@ export default function IndexPopup() {
                 Generate Alias
               </Button>
             </Group>
-            <AliasTable aliases={aliases} deleting={deleting} onDelete={removeAlias} />
+            <AliasTable
+              aliases={aliases}
+              deleting={deleting}
+              onDelete={removeAlias}
+            />
           </>
         ) : (
           <Alert

@@ -1,7 +1,9 @@
 import type { CreateAliasOptions } from "~mailcow"
 import type { Settings } from "~settings"
 
-export function getWebsiteHostname(url: string | undefined): string | undefined {
+export function getWebsiteHostname(
+  url: string | undefined
+): string | undefined {
   try {
     const site = new URL(url ?? "")
     return site.protocol === "http:" || site.protocol === "https:"
