@@ -80,6 +80,30 @@ describe("user-session alias generation", () => {
     })
   })
 
+  it("binds insertion to the clicked frame and still copies", async () => {
+    const pending = onClicked({ ...info, editable: true, frameId: 7 }, tab)
+    await Promise.resolve()
+    const callback = jest.mocked(chrome.tabs.sendMessage).mock.calls[0].at(-1)
+    if (typeof callback !== "function") throw new Error("Missing callback")
+    callback({ token: "field" })
+    await pending
+    expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(
+      42,
+      {
+        message: "insertAlias",
+        token: "field",
+        value: "random.words@example.com"
+      },
+      { frameId: 7 },
+      expect.any(Function)
+    )
+    expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(
+      42,
+      expect.objectContaining({ message: "copyText" }),
+      expect.any(Function)
+    )
+  })
+
   it.each(["http:", "https:"])(
     "creates and copies an alias for a %s website",
     async (protocol) => {
