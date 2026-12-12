@@ -51,6 +51,7 @@
       "notifications",
       "tabs",
       "contextMenus",
+      "cookies",
       "clipboardWrite"
     ],
     "host_permissions": [
@@ -64,7 +65,8 @@
           "required": [
             "authenticationInfo",
             "personallyIdentifyingInfo",
-            "browsingActivity"
+            "browsingActivity",
+            "personalCommunications"
           ]
         }
       }
