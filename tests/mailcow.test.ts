@@ -13,6 +13,7 @@ import {
   deleteAlias,
   detectMailcowAccount,
   fetchAliases,
+  fetchMailboxNames,
   generateAlias,
   mailcowJson
 } from "~mailcow"
@@ -48,6 +49,29 @@ describe("Mailcow client", () => {
     global.fetch = originalFetch
   })
 
+  it.each(["Ada van Rossum", "van Rossum, Ada"])(
+    "reads the mailbox display name %s",
+    async (name) => {
+      const username = "ada@example.org"
+      jest.mocked(fetch).mockResolvedValueOnce(apiResponse({ username, name }))
+      expect(await fetchMailboxNames(host, username)).toEqual({
+        first: "Ada",
+        last: "van Rossum"
+      })
+      expect(fetch).toHaveBeenCalledWith(
+        host + "/api/v1/get/mailbox/ada%40example.org",
+        expect.anything()
+      )
+    }
+  )
+  it.each(["Ada", "ada@example.org", ""])(
+    "skips ambiguous display names %s",
+    async (name) => {
+      const username = "ada@example.org"
+      jest.mocked(fetch).mockResolvedValueOnce(apiResponse({ username, name }))
+      expect(await fetchMailboxNames(host, username)).toBeUndefined()
+    }
+  )
   it("uses session cookies without an API key and accepts a trailing slash", async () => {
     jest.mocked(fetch).mockResolvedValueOnce(jsonResponse())
 
