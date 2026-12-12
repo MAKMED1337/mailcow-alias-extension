@@ -20,6 +20,7 @@ import {
   detectMailcowAccount,
   fetchAliases
 } from "~mailcow"
+import { notifyMailcowError } from "~notifyMailcowError"
 import { normalizeHost, requireSettings, validateSettings } from "~settings"
 import { extensionStorage } from "~storage"
 import { ThemeProvider } from "~theme"
@@ -105,12 +106,11 @@ export default function IndexOptions() {
         color: "green"
       })
     } catch (error) {
-      notifications.show({
-        title: "Could not save Mailcow settings",
-        message:
-          error instanceof Error ? error.message : "Mailcow request failed",
-        color: "red"
-      })
+      notifyMailcowError(
+        error,
+        normalizedHost,
+        "Could not save Mailcow settings"
+      )
     } finally {
       setLoading(false)
     }

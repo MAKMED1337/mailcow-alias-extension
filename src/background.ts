@@ -1,21 +1,9 @@
+import { browserAction, openLoginIfExpired, reportBrowserError } from "~browser"
 import type { CopyAcknowledgement, CopyRequest } from "~clipboard"
-import { MailcowSessionError, generateAlias } from "~mailcow"
+import { generateAlias } from "~mailcow"
 import { type Settings, requireSettings } from "~settings"
 import { extensionStorage } from "~storage"
 import { buildWebsiteAliasOptions, getWebsiteHostname } from "~websiteAlias"
-
-function reportBrowserError() {
-  const error = chrome.runtime.lastError
-  if (error) console.error(error.message)
-}
-
-function browserAction(action: () => void) {
-  try {
-    action()
-  } catch (error) {
-    console.error(error)
-  }
-}
 
 function notify(id: string, title: string, message: string) {
   browserAction(() =>
@@ -113,9 +101,6 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       "Could not create alias",
       error instanceof Error ? error.message : "Mailcow request failed"
     )
-    if (error instanceof MailcowSessionError && settings) {
-      const url = settings.host
-      browserAction(() => chrome.tabs.create({ url }, reportBrowserError))
-    } else console.error(error)
+    if (!openLoginIfExpired(error, settings?.host)) console.error(error)
   }
 })

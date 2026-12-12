@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useState } from "react"
 
+import { openLoginIfExpired } from "~browser"
 import { type MailcowAlias, fetchAliases } from "~mailcow"
 import type { Settings } from "~settings"
 import { useAliasCreation } from "~useAliasCreation"
@@ -21,12 +22,11 @@ export function useAliases(settings: Settings, ready: boolean) {
           if (!cancelled) setAliases(aliases)
         })
         .catch((error: unknown) => {
-          if (!cancelled)
-            setError(
-              error instanceof Error
-                ? error
-                : new Error("Failed to load aliases")
-            )
+          if (cancelled) return
+          openLoginIfExpired(error, settings.host)
+          setError(
+            error instanceof Error ? error : new Error("Failed to load aliases")
+          )
         })
         .finally(() => {
           if (!cancelled) setLoading(false)
