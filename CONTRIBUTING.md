@@ -14,6 +14,8 @@ Keep each commit small and working. Separate formatting, renames, and refactorin
 
 Use [Conventional Commits](https://www.conventionalcommits.org/) for commit subjects and PR titles. Use the imperative, keep the full subject within 72 characters, and omit the final period. A scope is optional, as in `fix(popup): keep the alias visible when copying fails`. Add a body when the reason needs explanation.
 
+Use one of `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style`, or `test`. Add `!` before the colon for a breaking change.
+
 ## Local checks
 
 Use Node.js 22 and pnpm 10.26.0 to match [CI](.github/workflows/test.yml). For a fresh clone, copy `.env.example` to `.env` and set `FIREFOX_EXT_ID`. For local testing you can use CI’s `mailcow-aliases-ci@example.invalid`.
@@ -22,13 +24,22 @@ Run these commands in order for code changes. The Firefox build generates the Pl
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm format:check
 pnpm run build:firefox
 pnpm check
 pnpm lint:firefox
 pnpm build --zip
 ```
 
-`pnpm check` runs TypeScript and Jest. Run `pnpm hooks:install` once per clone if you want the pre-commit hook to run that check automatically.
+Run `pnpm hooks:install` once per clone to enable the [Git hooks](.githooks). This sets the repository’s `core.hooksPath`.
+
+| Hook | Checks |
+| --- | --- |
+| `pre-commit` | Prettier in `src/`, `tests/`, and `scripts/`, then TypeScript and Jest via `pnpm check` |
+| `commit-msg` | Conventional Commit subject format, length, and final punctuation |
+| `pre-push` | Firefox build, Mozilla validation, and Chrome build |
+
+The hooks check your working tree, including unstaged edits. Fix formatting with `pnpm exec prettier --write <file>` and stage the result. CI checks the PR title using the same rules as `commit-msg` and runs the full validation sequence on pull requests and pushes to `main`.
 
 ## Testing extension changes
 

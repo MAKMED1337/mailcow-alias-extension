@@ -1,4 +1,5 @@
 #!/bin/sh
 set -eu
 
+pnpm format:check
 pnpm check

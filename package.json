@@ -11,6 +11,7 @@
     "build:firefox": "plasmo build --zip --target=firefox-mv2",
     "package": "plasmo package",
     "typecheck": "tsc --noEmit",
+    "format:check": "prettier --check src tests scripts",
     "check": "pnpm typecheck && pnpm test --runInBand",
     "lint:firefox": "node scripts/lint-firefox.mjs",
     "hooks:install": "git config core.hooksPath .githooks",
