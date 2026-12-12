@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useState } from "react"
 
-import { type MailcowAlias, fetchAliases } from "~mailcow"
+import { type MailcowAlias, MailcowSessionError, fetchAliases } from "~mailcow"
 import type { Settings } from "~settings"
 import { useAliasCreation } from "~useAliasCreation"
 import { useAliasDeletion } from "~useAliasDeletion"
@@ -21,12 +21,12 @@ export function useAliases(settings: Settings, ready: boolean) {
           if (!cancelled) setAliases(aliases)
         })
         .catch((error: unknown) => {
-          if (!cancelled)
-            setError(
-              error instanceof Error
-                ? error
-                : new Error("Failed to load aliases")
-            )
+          if (cancelled) return
+          if (error instanceof MailcowSessionError)
+            chrome.tabs.create({ url: settings.host })
+          setError(
+            error instanceof Error ? error : new Error("Failed to load aliases")
+          )
         })
         .finally(() => {
           if (!cancelled) setLoading(false)

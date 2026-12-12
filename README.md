@@ -14,7 +14,7 @@ Create aliases on HTTP or HTTPS websites by right-clicking and selecting "Genera
 
 The popup lets you generate an alias for the current website, list your mailbox's spam aliases, and copy or delete them. Alias descriptions use the website hostname; add an optional note in the popup to help identify an alias later.
 
-If copying fails, the alias has still been created. Open the popup and copy it from the alias list instead of generating another one. If your session expires, sign in to Mailcow again.
+If copying fails, the alias has still been created. Open the popup and copy it from the alias list instead of generating another one. If your session expires, the extension opens your configured Mailcow site. Sign in and retry the action.
 
 Settings are saved locally in your browser and preserved when the extension updates. Correct invalid settings in options; failed saves keep your edits for retry. If settings cannot be loaded, select **Retry loading settings** in the popup or options page.
 

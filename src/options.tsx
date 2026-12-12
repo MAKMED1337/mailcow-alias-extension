@@ -17,6 +17,7 @@ import { useStorage } from "@plasmohq/storage/hook"
 
 import {
   type MailcowAccount,
+  MailcowSessionError,
   detectMailcowAccount,
   fetchAliases
 } from "~mailcow"
@@ -105,6 +106,8 @@ export default function IndexOptions() {
         color: "green"
       })
     } catch (error) {
+      if (error instanceof MailcowSessionError)
+        chrome.tabs.create({ url: normalizedHost })
       notifications.show({
         title: "Could not save Mailcow settings",
         message:

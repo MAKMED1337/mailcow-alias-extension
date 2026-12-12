@@ -201,6 +201,7 @@ describe("user-session setup", () => {
       })
     )
     expect(button("Save & Test Mailcow Session").disabled).toBe(false)
+    expect(chrome.tabs.create).toHaveBeenCalledWith({ url: mockSettings.host })
     await act(async () => button("Open Mailcow Login").click())
     expect(chrome.tabs.create).toHaveBeenCalledWith({ url: mockSettings.host })
 
