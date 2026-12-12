@@ -1,6 +1,6 @@
 import { afterEach, expect, it, jest } from "@jest/globals"
 
-import { acceptsAlias, fillField } from "~aliasField"
+import { accepts, fillField } from "~aliasField"
 
 const address = "alias@example.org"
 afterEach(() => document.body.replaceChildren())
@@ -16,7 +16,7 @@ it.each(["input", "textarea"] as const)(
     for (const type of ["input", "change", "submit"])
       form.addEventListener(type, () => events.push(type))
     const tracker = jest.spyOn(field, "value", "set")
-    expect(acceptsAlias(field, address)).toBe(true)
+    expect(accepts(field, "alias", address)).toBe(true)
     expect(fillField(field, address)).toBe(true)
     expect(tracker).not.toHaveBeenCalled()
     expect(field.value).toBe(address)
@@ -32,5 +32,5 @@ it.each([
 ])("skips an unsuitable field %p", (props) => {
   const field = Object.assign(document.createElement("input"), props)
   document.body.append(field)
-  expect(acceptsAlias(field, address)).toBe(false)
+  expect(accepts(field, "alias", address)).toBe(false)
 })
