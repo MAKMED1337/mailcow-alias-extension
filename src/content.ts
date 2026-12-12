@@ -12,6 +12,7 @@ import {
   type CopyRequest,
   copyText
 } from "~clipboard"
+import { type RegistrationNames, fillRegistrationNames } from "~registration"
 
 export const config: PlasmoCSConfig = {
   matches: ["http://*/*", "https://*/*"],
@@ -78,6 +79,19 @@ function insertValue(
   return fillField(field, value)
 }
 
+function insertAlias(
+  token: unknown,
+  value: unknown,
+  names?: RegistrationNames
+) {
+  const field = target?.field
+  const inserted = insertValue(token, value, acceptsAlias)
+  if (inserted && field instanceof HTMLInputElement && names) {
+    fillRegistrationNames(field, names)
+  }
+  return inserted
+}
+
 document.addEventListener("contextmenu", captureField, true)
 
 chrome.runtime.onMessage.addListener(
@@ -88,10 +102,13 @@ chrome.runtime.onMessage.addListener(
       typeof request !== "object"
     )
       return
-    const { message, token, value, code } = request as Record<string, unknown>
+    const { message, token, value, code, names } = request as Record<
+      string,
+      unknown
+    > & { names?: RegistrationNames }
     if (message === "prepareInsertion") sendResponse({ token: target?.token })
     if (message === "insertAlias")
-      sendResponse({ inserted: insertValue(token, value, acceptsAlias) })
+      sendResponse({ inserted: insertAlias(token, value, names) })
     if (message === "insertLoginCode")
       sendResponse({ inserted: insertValue(token, code, acceptsCode) })
   }
