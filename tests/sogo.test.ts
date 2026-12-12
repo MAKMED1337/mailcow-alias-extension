@@ -7,10 +7,18 @@ import {
   jest
 } from "@jest/globals"
 
-import { searchInbox } from "~sogo"
+import { findSogoCodes, searchInbox } from "~sogo"
 
 const host = "https://mail.example.com"
+const inbox = `${host}/SOGo/so/user%40example.com/Mail/0/folderINBOX`
 const originalFetch = global.fetch
+const columns = ["uid", "To", "From", "RelativeDate"]
+const row = (uid: number, recipient = "alias@example.com") => [
+  uid,
+  [{ email: recipient }],
+  [{ email: "login@shop.test" }],
+  "10:25"
+]
 function response(data: unknown, overrides: Partial<Response> = {}): Response {
   return {
     ok: true,
@@ -36,6 +44,82 @@ afterEach(() => {
 })
 
 describe("SOGo inbox lookup", () => {
+  it("uses the session and CSRF cookie, requests recent recipients and handles positional headers", async () => {
+    jest
+      .mocked(fetch)
+      .mockResolvedValueOnce(response({ uids: [1, 2], threaded: false }))
+      .mockResolvedValueOnce(response([columns, row(1), row(2)]))
+      .mockResolvedValueOnce(
+        response({
+          subject: "Your login code",
+          content: "Use 654321 to sign in."
+        })
+      )
+      .mockResolvedValueOnce(
+        response({ subject: "Order", content: "Order 123456 has shipped." })
+      )
+    const codes = await findSogoCodes(
+      host,
+      "user@example.com",
+      "alias@example.com"
+    )
+    expect(codes).toEqual([
+      {
+        code: "654321",
+        subject: "Your login code",
+        sender: "login@shop.test",
+        date: "10:25",
+        uid: "2"
+      }
+    ])
+    expect(fetch).toHaveBeenNthCalledWith(
+      3,
+      `${inbox}/2/viewplain`,
+      expect.objectContaining({
+        credentials: "include",
+        redirect: "manual",
+        cache: "no-store",
+        headers: expect.objectContaining({ "X-XSRF-TOKEN": "csrf-value" })
+      })
+    )
+    const query = JSON.parse(
+      jest.mocked(fetch).mock.calls[0][1]!.body as string
+    )
+    expect(query.sortingAttributes).toMatchObject({
+      dry: true,
+      noHeaders: true,
+      match: "AND"
+    })
+    expect(query.filters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          searchBy: "to",
+          searchInput: "alias@example.com"
+        }),
+        expect.objectContaining({ searchBy: "date", operator: ">=" })
+      ])
+    )
+    expect(chrome.cookies.get).toHaveBeenCalledWith(
+      { url: `${host}/SOGo/`, name: "XSRF-TOKEN" },
+      expect.any(Function)
+    )
+  })
+
+  it("does not read messages for substring recipient matches", async () => {
+    jest
+      .mocked(fetch)
+      .mockResolvedValueOnce(response({ uids: [1] }))
+      .mockResolvedValueOnce(
+        response([columns, row(1, "other-alias@example.com")])
+      )
+    await expect(
+      findSogoCodes(host, "user@example.com", "alias@example.com")
+    ).resolves.toEqual([])
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe("Inbox search", () => {
   it("handles threading and limits fetching to the newest 20 UIDs", async () => {
     jest.mocked(fetch).mockResolvedValueOnce(
       response({
