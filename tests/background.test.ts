@@ -22,6 +22,7 @@ jest.mock("~mailcow", () => ({
 
 // The shared browser mock does not provide the context-menu API.
 Object.assign(chrome, {
+  windows: { create: jest.fn() },
   notifications: { create: jest.fn() },
   contextMenus: {
     removeAll: jest.fn(),
@@ -410,5 +411,49 @@ describe("user-session alias generation", () => {
       Object.assign(chrome.runtime, { lastError: undefined })
       log.mockRestore()
     }
+  })
+})
+
+describe("login code context menu", () => {
+  it("opens the picker for the originating tab and frame", async () => {
+    jest.clearAllMocks()
+    jest
+      .mocked(chrome.runtime.getURL)
+      .mockImplementation((path) => `chrome-extension://test/${path}`)
+    const pending = onClicked(
+      { ...info, menuItemId: "findLoginCode", frameId: 7 },
+      tab
+    )
+    expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(
+      42,
+      { message: "prepareInsertion", kind: "code" },
+      { frameId: 7 },
+      expect.any(Function)
+    )
+    const callback = jest.mocked(chrome.tabs.sendMessage).mock.calls[0].at(-1)
+    if (typeof callback !== "function") throw new Error("Missing callback")
+    callback({ token: "field-token" })
+    await pending
+    expect(chrome.windows.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: "chrome-extension://test/tabs/code-finder.html?site=shop.example.org&tab=42&frame=7&token=field-token"
+      }),
+      expect.any(Function)
+    )
+    expect(generateAlias).not.toHaveBeenCalled()
+  })
+  it("offers copying when the field cannot be reached", async () => {
+    jest.clearAllMocks()
+    const pending = onClicked({ ...info, menuItemId: "findLoginCode" }, tab)
+    const callback = jest.mocked(chrome.tabs.sendMessage).mock.calls[0].at(-1)
+    if (typeof callback !== "function") throw new Error("Missing callback")
+    callback(undefined)
+    await pending
+    expect(chrome.windows.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: "chrome-extension://test/tabs/code-finder.html?site=shop.example.org"
+      }),
+      expect.any(Function)
+    )
   })
 })

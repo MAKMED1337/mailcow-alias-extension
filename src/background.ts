@@ -1,3 +1,4 @@
+import type { FieldKind } from "~aliasField"
 import { browserAction, openLoginIfExpired, reportBrowserError } from "~browser"
 import type { CopyAcknowledgement, CopyRequest } from "~clipboard"
 import { generateAlias } from "~mailcow"
@@ -41,6 +42,17 @@ chrome.runtime.onInstalled.addListener(async (details) => {
           reportBrowserError
         )
       )
+      browserAction(() =>
+        chrome.contextMenus.create(
+          {
+            title: "Find login code",
+            id: "findLoginCode",
+            contexts: ["editable"],
+            documentUrlPatterns: ["http://*/*", "https://*/*"]
+          },
+          reportBrowserError
+        )
+      )
     })
   )
   if (details.reason !== "install") return
@@ -58,13 +70,14 @@ chrome.runtime.onInstalled.addListener(async (details) => {
 
 function prepareInsertion(
   tabId: number,
-  frameId: number
+  frameId: number,
+  kind: FieldKind
 ): Promise<string | undefined> {
   return new Promise((resolve) => {
     try {
       chrome.tabs.sendMessage(
         tabId,
-        { message: "prepareInsertion" },
+        { message: "prepareInsertion", kind },
         { frameId },
         (response?: { token?: string }) => {
           resolve(
@@ -81,6 +94,33 @@ function prepareInsertion(
 }
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId === "findLoginCode" && tab?.id !== undefined) {
+    const tabId = tab.id
+    const hostname = getWebsiteHostname(tab.url)
+    if (!hostname) return
+    const frameId = info.frameId ?? 0
+    const openFinder = (token?: string) => {
+      const params = new URLSearchParams({ site: hostname })
+      if (token) {
+        params.set("tab", String(tabId))
+        params.set("frame", String(frameId))
+        params.set("token", token)
+      }
+      browserAction(() =>
+        chrome.windows.create(
+          {
+            url: `${chrome.runtime.getURL("tabs/code-finder.html")}?${params}`,
+            type: "popup",
+            width: 620,
+            height: 650
+          },
+          reportBrowserError
+        )
+      )
+    }
+    openFinder(await prepareInsertion(tabId, frameId, "code"))
+    return
+  }
   if (info.menuItemId !== "generateAlias" || tab?.id === undefined) return
   const hostname = getWebsiteHostname(tab.url)
   if (!hostname) return
@@ -94,7 +134,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     settings = requireSettings(settings)
     const frameId = info.frameId ?? 0
     const token = info.editable
-      ? await prepareInsertion(tab.id, frameId)
+      ? await prepareInsertion(tab.id, frameId, "alias")
       : undefined
     const alias = await generateAlias(
       settings.host,
