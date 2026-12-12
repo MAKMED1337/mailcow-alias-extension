@@ -8,19 +8,29 @@ import {
 } from "@jest/globals"
 import { notifications } from "@mantine/notifications"
 import type { PropsWithChildren } from "react"
-import { createRoot, type Root } from "react-dom/client"
+import { type Root, createRoot } from "react-dom/client"
 import { Simulate, act } from "react-dom/test-utils"
 
-import { MailcowSessionError, detectMailcowAccount, fetchAliases } from "~mailcow"
+import {
+  MailcowSessionError,
+  detectMailcowAccount,
+  fetchAliases
+} from "~mailcow"
 import IndexOptions from "~options"
 import type { Settings } from "~settings"
 
 let mockSettings: Settings
 const mockUpdateSettings = jest.fn<(settings: Settings) => Promise<void>>()
 jest.mock("~useSettings", () => ({
-  useSettings: () => ({ settings: mockSettings, settingsLoading: false, updateSettings: mockUpdateSettings })
+  useSettings: () => ({
+    settings: mockSettings,
+    settingsLoading: false,
+    updateSettings: mockUpdateSettings
+  })
 }))
-jest.mock("@plasmohq/storage/hook", () => ({ useStorage: () => [false, jest.fn()] }))
+jest.mock("@plasmohq/storage/hook", () => ({
+  useStorage: () => [false, jest.fn()]
+}))
 jest.mock("~storage", () => ({ extensionStorage: {} }))
 jest.mock("~theme", () => ({
   ThemeProvider: ({ children }: PropsWithChildren) => children
@@ -85,7 +95,9 @@ describe("user-session setup", () => {
     await render()
     await act(async () => button("Save & Test Mailcow Session").click())
 
-    expect(detectMailcowAccount).toHaveBeenCalledWith("https://mail.example.com")
+    expect(detectMailcowAccount).toHaveBeenCalledWith(
+      "https://mail.example.com"
+    )
     expect(fetchAliases).toHaveBeenCalledWith("https://mail.example.com")
     expect(mockUpdateSettings).toHaveBeenCalledWith({
       host: "https://mail.example.com",

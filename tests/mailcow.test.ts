@@ -119,9 +119,8 @@ describe("Mailcow client", () => {
         return jsonResponse({ json: readBody, text: readBody })
       })
 
-      const request = format === "JSON"
-        ? mailcowJson(host, path)
-        : detectMailcowAccount(host)
+      const request =
+        format === "JSON" ? mailcowJson(host, path) : detectMailcowAccount(host)
       const result = expect(request).rejects.toBe(error)
       await jest.advanceTimersByTimeAsync(10000)
       await result
@@ -156,9 +155,9 @@ describe("Mailcow client", () => {
       '<b class="username-lia">admin</b>',
       '<b class="username-lia">user@</b>'
     ])("requires a signed-in mailbox: %s", async (html) => {
-      jest.mocked(fetch).mockResolvedValueOnce(
-        jsonResponse({ text: async () => html })
-      )
+      jest
+        .mocked(fetch)
+        .mockResolvedValueOnce(jsonResponse({ text: async () => html }))
 
       await expect(detectMailcowAccount(host)).rejects.toBeInstanceOf(
         MailcowSessionError
@@ -367,7 +366,9 @@ describe("Mailcow client", () => {
           .mockResolvedValueOnce(apiResponse([{ type: "success" }]))
           .mockResolvedValueOnce(apiResponse([aliasResponse]))
         await generateAlias(host, { ...options, validityHours })
-        const body = JSON.parse(jest.mocked(fetch).mock.calls[1][1]!.body as string)
+        const body = JSON.parse(
+          jest.mocked(fetch).mock.calls[1][1]!.body as string
+        )
         expect(body).toEqual({
           domain: options.domain,
           description: options.description,
@@ -416,7 +417,9 @@ describe("Mailcow client", () => {
         .mocked(fetch)
         .mockResolvedValueOnce(apiResponse([]))
         .mockRejectedValueOnce(new TypeError("Network failed"))
-      await expect(generateAlias(host, options)).rejects.toThrow("Network failed")
+      await expect(generateAlias(host, options)).rejects.toThrow(
+        "Network failed"
+      )
       expect(fetch).toHaveBeenCalledTimes(2)
     })
 
@@ -494,7 +497,9 @@ describe("Mailcow client", () => {
       async ({ data }) => {
         jest.mocked(fetch).mockResolvedValueOnce(apiResponse(data))
 
-        await expect(deleteAlias(host, alias.address)).rejects.toThrow("Failed to delete alias")
+        await expect(deleteAlias(host, alias.address)).rejects.toThrow(
+          "Failed to delete alias"
+        )
       }
     )
   })

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, it, jest } from "@jest/globals"
+
 import { copyText } from "~clipboard"
+
 import "~content"
 
 const onMessage = jest.mocked(chrome.runtime.onMessage.addListener).mock
@@ -45,9 +47,7 @@ it.each(["absent", "rejected"])(
     if (state === "absent") Object.assign(navigator, { clipboard: undefined })
     else writeText.mockRejectedValueOnce(new Error("Permission denied"))
     execCommand.mockImplementationOnce(() => {
-      expect(document.getSelection()?.toString()).toBe(
-        "alias@example.com"
-      )
+      expect(document.getSelection()?.toString()).toBe("alias@example.com")
       return true
     })
     await copyText("alias@example.com")

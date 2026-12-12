@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, jest } from "@jest/globals"
-import { createRoot, type Root } from "react-dom/client"
+import { type Root, createRoot } from "react-dom/client"
 import { act } from "react-dom/test-utils"
 
 import { DEFAULT_SETTINGS } from "~settings"
