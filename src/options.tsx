@@ -17,10 +17,10 @@ import { useStorage } from "@plasmohq/storage/hook"
 
 import {
   type MailcowAccount,
-  MailcowSessionError,
   detectMailcowAccount,
   fetchAliases
 } from "~mailcow"
+import { notifyMailcowError } from "~notifyMailcowError"
 import { normalizeHost, requireSettings, validateSettings } from "~settings"
 import { extensionStorage } from "~storage"
 import { ThemeProvider } from "~theme"
@@ -106,14 +106,11 @@ export default function IndexOptions() {
         color: "green"
       })
     } catch (error) {
-      if (error instanceof MailcowSessionError)
-        chrome.tabs.create({ url: normalizedHost })
-      notifications.show({
-        title: "Could not save Mailcow settings",
-        message:
-          error instanceof Error ? error.message : "Mailcow request failed",
-        color: "red"
-      })
+      notifyMailcowError(
+        error,
+        normalizedHost,
+        "Could not save Mailcow settings"
+      )
     } finally {
       setLoading(false)
     }

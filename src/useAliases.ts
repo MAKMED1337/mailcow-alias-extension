@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useState } from "react"
 
-import { type MailcowAlias, MailcowSessionError, fetchAliases } from "~mailcow"
+import { openLoginIfExpired } from "~browser"
+import { type MailcowAlias, fetchAliases } from "~mailcow"
 import type { Settings } from "~settings"
 import { useAliasCreation } from "~useAliasCreation"
 import { useAliasDeletion } from "~useAliasDeletion"
@@ -22,8 +23,7 @@ export function useAliases(settings: Settings, ready: boolean) {
         })
         .catch((error: unknown) => {
           if (cancelled) return
-          if (error instanceof MailcowSessionError)
-            chrome.tabs.create({ url: settings.host })
+          openLoginIfExpired(error, settings.host)
           setError(
             error instanceof Error ? error : new Error("Failed to load aliases")
           )

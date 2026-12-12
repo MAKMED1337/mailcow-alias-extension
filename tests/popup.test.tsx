@@ -272,7 +272,10 @@ describe("user alias popup", () => {
         })
       )
       if (error instanceof MailcowSessionError)
-        expect(chrome.tabs.create).toHaveBeenCalledWith({ url: host })
+        expect(chrome.tabs.create).toHaveBeenCalledWith(
+          { url: host },
+          expect.any(Function)
+        )
       else expect(chrome.tabs.create).not.toHaveBeenCalled()
 
       expect(generateButton().disabled).toBe(false)
@@ -349,7 +352,10 @@ describe("user alias popup", () => {
     jest.mocked(fetchAliases).mockRejectedValueOnce(new MailcowSessionError())
     await render()
 
-    expect(chrome.tabs.create).toHaveBeenCalledWith({ url: host })
+    expect(chrome.tabs.create).toHaveBeenCalledWith(
+      { url: host },
+      expect.any(Function)
+    )
     expect(container.textContent).toContain("Your Mailcow session has expired")
     expect(container.querySelector("a")?.getAttribute("href")).toBe(host)
     expect(container.querySelector("a")?.textContent).toBe("Sign in to Mailcow")
@@ -394,7 +400,10 @@ describe("user alias popup", () => {
       await render()
       await clickDelete()
       if (failure instanceof MailcowSessionError)
-        expect(chrome.tabs.create).toHaveBeenCalledWith({ url: host })
+        expect(chrome.tabs.create).toHaveBeenCalledWith(
+          { url: host },
+          expect.any(Function)
+        )
       else expect(chrome.tabs.create).not.toHaveBeenCalled()
 
       expect(container.textContent).toContain(alias.address)

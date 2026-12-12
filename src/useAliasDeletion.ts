@@ -1,7 +1,7 @@
-import { notifications } from "@mantine/notifications"
 import { useLayoutEffect, useRef, useState } from "react"
 
-import { MailcowSessionError, deleteAlias } from "~mailcow"
+import { deleteAlias } from "~mailcow"
+import { notifyMailcowError } from "~notifyMailcowError"
 
 export function useAliasDeletion(
   host: string,
@@ -31,14 +31,12 @@ export function useAliasDeletion(
       if (isCurrentRequest()) onDeleted(address)
     } catch (error) {
       if (!isCurrentRequest()) return
-      if (error instanceof MailcowSessionError)
-        chrome.tabs.create({ url: host })
-      notifications.show({
-        title: "Error deleting alias",
-        message:
-          error instanceof Error ? error.message : "Failed to delete alias",
-        color: "red"
-      })
+      notifyMailcowError(
+        error,
+        host,
+        "Error deleting alias",
+        "Failed to delete alias"
+      )
     } finally {
       if (isCurrentRequest()) {
         pending.current.delete(address)

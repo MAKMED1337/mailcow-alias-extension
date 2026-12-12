@@ -1,7 +1,8 @@
 import { notifications } from "@mantine/notifications"
 import { useLayoutEffect, useRef, useState } from "react"
 
-import { type MailcowAlias, MailcowSessionError, generateAlias } from "~mailcow"
+import { type MailcowAlias, generateAlias } from "~mailcow"
+import { notifyMailcowError } from "~notifyMailcowError"
 import type { Settings } from "~settings"
 import { buildWebsiteAliasOptions } from "~websiteAlias"
 
@@ -26,15 +27,6 @@ async function copyCreatedAlias(
           color: "yellow"
         }
   )
-}
-
-function reportCreationError(error: unknown, host: string) {
-  notifications.show({
-    title: "Could not create alias",
-    message: error instanceof Error ? error.message : "Mailcow request failed",
-    color: "red"
-  })
-  if (error instanceof MailcowSessionError) chrome.tabs.create({ url: host })
 }
 
 export function useAliasCreation(
@@ -74,7 +66,8 @@ export function useAliasCreation(
       setNote("")
       await copyCreatedAlias(alias.address, isCurrentRequest)
     } catch (error) {
-      if (isCurrentRequest()) reportCreationError(error, settings.host)
+      if (isCurrentRequest())
+        notifyMailcowError(error, settings.host, "Could not create alias")
     } finally {
       if (isCurrentRequest()) {
         pending.current = false
