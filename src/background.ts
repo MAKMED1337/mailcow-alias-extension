@@ -1,5 +1,5 @@
 import type { CopyAcknowledgement, CopyRequest } from "~clipboard"
-import { MailcowSessionError, generateAlias } from "~mailcow"
+import { MailcowSessionError, fetchMailboxNames, generateAlias } from "~mailcow"
 import { type Settings, requireSettings } from "~settings"
 import { extensionStorage } from "~storage"
 import { buildWebsiteAliasOptions, getWebsiteHostname } from "~websiteAlias"
@@ -53,6 +53,17 @@ chrome.runtime.onInstalled.addListener(async (details) => {
           reportBrowserError
         )
       )
+      browserAction(() =>
+        chrome.contextMenus.create(
+          {
+            title: "Generate Alias and Fill Name",
+            id: "generateAliasWithName",
+            contexts: ["editable"],
+            documentUrlPatterns: ["http://*/*", "https://*/*"]
+          },
+          reportBrowserError
+        )
+      )
     })
   )
   if (details.reason !== "install") return
@@ -93,7 +104,12 @@ function prepareInsertion(
 }
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId !== "generateAlias" || tab?.id === undefined) return
+  const withName = info.menuItemId === "generateAliasWithName"
+  if (
+    (!withName && info.menuItemId !== "generateAlias") ||
+    tab?.id === undefined
+  )
+    return
   const hostname = getWebsiteHostname(tab.url)
   if (!hostname) return
   let settings: Settings | undefined
@@ -113,11 +129,27 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       buildWebsiteAliasOptions(settings, hostname)
     )
     if (token) {
+      const names = withName
+        ? await fetchMailboxNames(settings.host, alias.goto).catch(
+            () => undefined
+          )
+        : undefined
+      if (withName && !names)
+        notify(
+          "mailcow-name-unavailable",
+          "Name unavailable",
+          "The alias was created. Enter your name manually."
+        )
       const tabId = tab.id
       browserAction(() =>
         chrome.tabs.sendMessage(
           tabId,
-          { message: "insertAlias", token, value: alias.address },
+          {
+            message: "insertAlias",
+            token,
+            value: alias.address,
+            ...(names ? { names } : {})
+          },
           { frameId },
           reportBrowserError
         )

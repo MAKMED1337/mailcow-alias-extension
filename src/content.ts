@@ -5,6 +5,7 @@ import {
   type CopyRequest,
   copyText
 } from "~clipboard"
+import { type RegistrationNames, fillRegistrationNames } from "~registration"
 
 export const config: PlasmoCSConfig = {
   matches: ["http://*/*", "https://*/*"],
@@ -78,6 +79,7 @@ chrome.runtime.onMessage.addListener(
       message?: string
       token?: string
       value?: string
+      names?: RegistrationNames
     }
     if (message.message === "prepareInsertion") {
       sendResponse({ token: fieldTarget?.token })
@@ -114,6 +116,12 @@ chrome.runtime.onMessage.addListener(
       setter.call(target.element, message.value)
       target.element.dispatchEvent(new Event("input", { bubbles: true }))
       target.element.dispatchEvent(new Event("change", { bubbles: true }))
+      if (
+        message.names &&
+        target.element instanceof HTMLInputElement &&
+        target.element.value === message.value
+      )
+        fillRegistrationNames(target.element, message.names)
       target.element.focus()
       sendResponse({ inserted: target.element.value === message.value })
     }

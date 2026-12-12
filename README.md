@@ -12,6 +12,8 @@ Sign in to your Mailcow mailbox in the same browser. In the extension options, e
 
 Create aliases on HTTP or HTTPS websites by right-clicking and selecting "Generate Alias". Right-click an email or text field to fill it directly. The extension also copies the address so you can paste it if the field changes or cannot be filled. It never submits the form. New aliases are permanent by default. Choose "Default Alias Duration" in the options to set an expiration for aliases created from either the context menu or popup. The address is copied to your clipboard and forwards to the signed-in mailbox.
 
+On a registration form, right-click the email field and choose **Generate Alias and Fill Name** to share your mailbox display name with the site. The extension fills empty, visible first and last name fields in that form. It treats the first word as the given name and the rest as the family name, or accepts "Family, Given". Review the result before submitting. Use **Generate Alias** to keep your name private.
+
 The popup lets you generate an alias for the current website, list your mailbox's spam aliases, and copy or delete them. Alias descriptions use the website hostname; add an optional note in the popup to help identify an alias later.
 
 If copying fails, the alias has still been created. Open the popup and copy it from the alias list instead of generating another one. If your session expires, sign in to Mailcow again.
