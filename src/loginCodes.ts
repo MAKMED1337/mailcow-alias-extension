@@ -37,3 +37,35 @@ export interface LoginCode {
   date: string
   uid: string
 }
+
+export interface InsertionTarget {
+  tabId: number
+  frameId: number
+  token: string
+}
+
+export function insertLoginCode(
+  target: InsertionTarget,
+  code: string
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    chrome.tabs.sendMessage(
+      target.tabId,
+      {
+        message: "insertLoginCode",
+        token: target.token,
+        code
+      },
+      { frameId: target.frameId },
+      (response: { inserted?: boolean } | undefined) => {
+        if (chrome.runtime.lastError || response?.inserted !== true)
+          reject(
+            new Error(
+              "The code field is no longer available. Copy the code or right-click the field again."
+            )
+          )
+        else resolve()
+      }
+    )
+  })
+}

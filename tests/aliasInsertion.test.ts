@@ -47,6 +47,24 @@ it("ignores other extensions and malformed aliases", () => {
 })
 
 it.each<[string, (field: HTMLInputElement) => void]>([
+  [
+    "a field becoming read-only",
+    (field) => {
+      field.readOnly = true
+    }
+  ],
+  [
+    "a field becoming disabled",
+    (field) => {
+      field.disabled = true
+    }
+  ],
+  [
+    "a field being split",
+    (field) => {
+      field.maxLength = 1
+    }
+  ],
   ["another click", () => selectField()],
   ["removal", (field: HTMLInputElement) => field.remove()],
   ["navigation", () => history.replaceState({}, "", "/another")],
@@ -57,6 +75,53 @@ it.each<[string, (field: HTMLInputElement) => void]>([
 ])("rejects an old target after %s", (_reason, invalidate) => {
   const { field, request } = selectField()
   invalidate(field)
+  expect(
+    message({
+      message: "insertLoginCode",
+      token: request.token,
+      code: "012345"
+    })
+  ).toEqual({ inserted: false })
   expect(message(request)).toEqual({ inserted: false })
+  expect(field.value).toBe("")
+})
+
+it.each(["text", "tel", "number", "password"])(
+  "fills a code once in a %s field",
+  (type) => {
+    const {
+      field,
+      request: { token }
+    } = selectField()
+    field.type = type
+    const request = { message: "insertLoginCode", token, code: "012345" }
+    expect(message(request)).toEqual({ inserted: true })
+    expect(field.value).toBe("012345")
+    expect(message(request)).toEqual({ inserted: false })
+  }
+)
+
+it.each(["bad", "abcdef", "12345678901", "", null])(
+  "rejects malformed code %p",
+  (code) => {
+    const {
+      field,
+      request: { token }
+    } = selectField()
+    expect(message({ message: "insertLoginCode", token, code })).toEqual({
+      inserted: false
+    })
+    expect(field.value).toBe("")
+  }
+)
+
+it("rejects a code from a different target or sender", () => {
+  const {
+    field,
+    request: { token }
+  } = selectField()
+  const request = { message: "insertLoginCode", token, code: "123456" }
+  expect(message(request, "another-extension")).toBeUndefined()
+  expect(message({ ...request, token: "other" })).toEqual({ inserted: false })
   expect(field.value).toBe("")
 })

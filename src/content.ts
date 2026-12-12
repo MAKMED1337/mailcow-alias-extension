@@ -1,6 +1,12 @@
 import type { PlasmoCSConfig } from "plasmo"
 
-import { type Field, acceptsAlias, fillField, isEditable } from "~aliasField"
+import {
+  type Field,
+  acceptsAlias,
+  acceptsCode,
+  fillField,
+  isEditable
+} from "~aliasField"
 import {
   type CopyAcknowledgement,
   type CopyRequest,
@@ -58,12 +64,16 @@ function captureField(event: MouseEvent) {
   }
 }
 
-function insertAlias(token: unknown, value: unknown) {
+function insertValue(
+  token: unknown,
+  value: unknown,
+  accepts: (field: Field, value: string) => boolean
+) {
   if (!target || target.token !== token) return false
   if (target.url !== location.href || Date.now() > target.expires) return false
-  if (typeof value !== "string" || !value.includes("@")) return false
+  if (typeof value !== "string") return false
   const { field } = target
-  if (!acceptsAlias(field, value)) return false
+  if (!accepts(field, value)) return false
   target = undefined
   return fillField(field, value)
 }
@@ -78,9 +88,11 @@ chrome.runtime.onMessage.addListener(
       typeof request !== "object"
     )
       return
-    const { message, token, value } = request as Record<string, unknown>
+    const { message, token, value, code } = request as Record<string, unknown>
     if (message === "prepareInsertion") sendResponse({ token: target?.token })
     if (message === "insertAlias")
-      sendResponse({ inserted: insertAlias(token, value) })
+      sendResponse({ inserted: insertValue(token, value, acceptsAlias) })
+    if (message === "insertLoginCode")
+      sendResponse({ inserted: insertValue(token, code, acceptsCode) })
   }
 )

@@ -10,17 +10,28 @@ export function isEditable(element: EventTarget): element is Field {
 }
 
 export function acceptsAlias(field: Field, address: string) {
+  return (
+    address.includes("@") &&
+    acceptsValue(field, address, ["text", "email", "search"])
+  )
+}
+
+export function acceptsCode(field: Field, code: string) {
+  return (
+    /^[A-Z0-9]{4,10}$/.test(code) &&
+    acceptsValue(field, code, ["text", "tel", "number", "password"])
+  )
+}
+
+function acceptsValue(field: Field, value: string, types: string[]) {
   if (!isEditable(field) || !field.isConnected) return false
   if (
     field.hasAttribute("maxlength") &&
     field.maxLength >= 0 &&
-    address.length > field.maxLength
+    value.length > field.maxLength
   )
     return false
-  return (
-    field instanceof HTMLTextAreaElement ||
-    ["text", "email", "search"].includes(field.type)
-  )
+  return field instanceof HTMLTextAreaElement || types.includes(field.type)
 }
 
 export function fillField(field: Field, value: string) {
