@@ -41,6 +41,17 @@ chrome.runtime.onInstalled.addListener(async (details) => {
           reportBrowserError
         )
       )
+      browserAction(() =>
+        chrome.contextMenus.create(
+          {
+            title: "Find login code",
+            id: "findLoginCode",
+            contexts: ["editable"],
+            documentUrlPatterns: ["http://*/*", "https://*/*"]
+          },
+          reportBrowserError
+        )
+      )
     })
   )
   if (details.reason !== "install") return
@@ -81,6 +92,33 @@ function prepareInsertion(
 }
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId === "findLoginCode" && tab?.id !== undefined) {
+    const tabId = tab.id
+    const hostname = getWebsiteHostname(tab.url)
+    if (!hostname) return
+    const frameId = info.frameId ?? 0
+    const openFinder = (token?: string) => {
+      const params = new URLSearchParams({ site: hostname })
+      if (token) {
+        params.set("tab", String(tabId))
+        params.set("frame", String(frameId))
+        params.set("token", token)
+      }
+      browserAction(() =>
+        chrome.windows.create(
+          {
+            url: `${chrome.runtime.getURL("tabs/code-finder.html")}?${params}`,
+            type: "popup",
+            width: 620,
+            height: 650
+          },
+          reportBrowserError
+        )
+      )
+    }
+    openFinder(await prepareInsertion(tabId, frameId))
+    return
+  }
   if (info.menuItemId !== "generateAlias" || tab?.id === undefined) return
   const hostname = getWebsiteHostname(tab.url)
   if (!hostname) return
