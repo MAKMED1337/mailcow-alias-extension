@@ -34,7 +34,7 @@ function acceptsValue(field: Field, value: string, types: string[]) {
   return field instanceof HTMLTextAreaElement || types.includes(field.type)
 }
 
-export function fillField(field: Field, value: string) {
+export function fillField(field: Field, value: string, { focus = true } = {}) {
   // Bypass framework value trackers so they observe the input event.
   const prototype =
     field instanceof HTMLInputElement
@@ -45,6 +45,6 @@ export function fillField(field: Field, value: string) {
   setter.call(field, value)
   field.dispatchEvent(new Event("input", { bubbles: true }))
   field.dispatchEvent(new Event("change", { bubbles: true }))
-  field.focus()
+  if (focus) field.focus()
   return field.value === value
 }

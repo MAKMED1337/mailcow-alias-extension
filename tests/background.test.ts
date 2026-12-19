@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals"
 
-import { MailcowSessionError, generateAlias } from "~mailcow"
+import { MailcowSessionError, fetchMailboxNames, generateAlias } from "~mailcow"
 import type { Settings } from "~settings"
 
 const mockGet = jest.fn<(key: string) => Promise<Settings | undefined>>()
@@ -17,6 +17,7 @@ jest.mock("@plasmohq/storage", () => ({
 }))
 jest.mock("~mailcow", () => ({
   ...jest.requireActual<typeof import("~mailcow")>("~mailcow"),
+  fetchMailboxNames: jest.fn(),
   generateAlias: jest.fn()
 }))
 
@@ -101,10 +102,50 @@ describe("user-session alias generation", () => {
     if (typeof callback !== "function") throw new Error("Missing callback")
     callback({ token: "field" })
     await pending
+    expect(fetchMailboxNames).not.toHaveBeenCalled()
     expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(
       42,
       {
         message: "insertAlias",
+        token: "field",
+        value: "random.words@example.com"
+      },
+      { frameId: 7 },
+      expect.any(Function)
+    )
+    expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(
+      42,
+      expect.objectContaining({ message: "copyText" }),
+      expect.any(Function)
+    )
+  })
+
+  it("requests the mailbox display name only for the name action", async () => {
+    const names = { first: "Ada", last: "Lovelace" }
+    jest.mocked(fetchMailboxNames).mockResolvedValueOnce(names)
+    const pending = onClicked(
+      {
+        ...info,
+        menuItemId: "generateAliasWithName",
+        editable: true,
+        frameId: 7
+      },
+      tab
+    )
+    await Promise.resolve()
+    const callback = jest.mocked(chrome.tabs.sendMessage).mock.calls[0].at(-1)
+    if (typeof callback !== "function") throw new Error("Missing callback")
+    callback({ token: "field" })
+    await pending
+    expect(fetchMailboxNames).toHaveBeenCalledWith(
+      settings.host,
+      "user@example.com"
+    )
+    expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(
+      42,
+      {
+        message: "insertAlias",
+        names,
         token: "field",
         value: "random.words@example.com"
       },
