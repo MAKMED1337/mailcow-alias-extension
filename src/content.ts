@@ -1,6 +1,12 @@
 import type { PlasmoCSConfig } from "plasmo"
 
-import { type Field, acceptsAlias, fillField, isEditable } from "~aliasField"
+import {
+  type Field,
+  acceptsAlias,
+  canHoldAlias,
+  fillField,
+  isEditable
+} from "~aliasField"
 import {
   type CopyAcknowledgement,
   type CopyRequest,
@@ -41,18 +47,24 @@ interface FieldTarget {
   expires: number
 }
 
+interface AliasInsertion {
+  message: "insertAlias"
+  token: string
+  value: string
+}
+
 // Menu clicks do not say which element opened the menu, so keep the last one.
 let clickedField: Field | undefined
 // Each menu action keeps its own target, so a later click cannot replace it.
 const targets = new Map<string, FieldTarget>()
 
-function captureField(event: MouseEvent) {
+function captureField(event: MouseEvent): void {
   const field = event.composedPath()[0]
   clickedField = isEditable(field) ? field : undefined
 }
 
-function prepareInsertion() {
-  if (!clickedField) return undefined
+function prepareInsertion(): string | undefined {
+  if (!clickedField || !canHoldAlias(clickedField)) return undefined
   const now = Date.now()
   for (const [token, { expires }] of targets)
     if (now > expires) targets.delete(token)
@@ -66,12 +78,20 @@ function prepareInsertion() {
   return token
 }
 
-function insertAlias(token: unknown, value: unknown) {
-  if (typeof token !== "string") return false
+function isAliasInsertion(request: object): request is AliasInsertion {
+  const { message, token, value } = request as Partial<AliasInsertion>
+  return (
+    message === "insertAlias" &&
+    typeof token === "string" &&
+    typeof value === "string" &&
+    value.includes("@")
+  )
+}
+
+function insertAlias({ token, value }: AliasInsertion): boolean {
   const target = targets.get(token)
   if (!target) return false
   if (target.url !== location.href || Date.now() > target.expires) return false
-  if (typeof value !== "string" || !value.includes("@")) return false
   const { field } = target
   if (!acceptsAlias(field, value)) return false
   targets.delete(token)
@@ -88,10 +108,12 @@ chrome.runtime.onMessage.addListener(
       typeof request !== "object"
     )
       return
-    const { message, token, value } = request as Record<string, unknown>
+    const { message } = request as { message?: unknown }
     if (message === "prepareInsertion")
       sendResponse({ token: prepareInsertion() })
     if (message === "insertAlias")
-      sendResponse({ inserted: insertAlias(token, value) })
+      sendResponse({
+        inserted: isAliasInsertion(request) && insertAlias(request)
+      })
   }
 )

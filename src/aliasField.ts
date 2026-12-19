@@ -9,21 +9,26 @@ export function isEditable(element: EventTarget): element is Field {
   )
 }
 
-export function acceptsAlias(field: Field, address: string) {
-  if (!isEditable(field) || !field.isConnected) return false
-  if (
-    field.hasAttribute("maxlength") &&
-    field.maxLength >= 0 &&
-    address.length > field.maxLength
-  )
-    return false
+// Checks that do not need the address, so they can run before it is generated.
+export function canHoldAlias(field: Field): boolean {
   return (
-    field instanceof HTMLTextAreaElement ||
-    ["text", "email", "search"].includes(field.type)
+    isEditable(field) &&
+    field.isConnected &&
+    (field instanceof HTMLTextAreaElement ||
+      ["text", "email", "search"].includes(field.type))
   )
 }
 
-export function fillField(field: Field, value: string) {
+export function acceptsAlias(field: Field, address: string): boolean {
+  if (!canHoldAlias(field)) return false
+  return (
+    !field.hasAttribute("maxlength") ||
+    field.maxLength < 0 ||
+    address.length <= field.maxLength
+  )
+}
+
+export function fillField(field: Field, value: string): boolean {
   // Bypass framework value trackers so they observe the input event.
   const prototype =
     field instanceof HTMLInputElement

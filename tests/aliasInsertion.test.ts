@@ -46,6 +46,15 @@ it("ignores other extensions and malformed aliases", () => {
   expect(field.value).toBe("")
 })
 
+it("does not prepare a field that cannot hold an alias", () => {
+  const field = Object.assign(document.createElement("input"), {
+    type: "password"
+  })
+  document.body.append(field)
+  field.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }))
+  expect(message({ message: "prepareInsertion" })).toEqual({ token: undefined })
+})
+
 it("keeps a pending target when another field is clicked", () => {
   const first = selectField()
   const second = selectField()
