@@ -37,34 +37,44 @@ chrome.runtime.onMessage.addListener(
 
 interface FieldTarget {
   field: Field
-  token: string
   url: string
   expires: number
 }
 
-let target: FieldTarget | undefined
+// Menu clicks do not say which element opened the menu, so keep the last one.
+let clickedField: Field | undefined
+// Each menu action keeps its own target, so a later click cannot replace it.
+const targets = new Map<string, FieldTarget>()
 
 function captureField(event: MouseEvent) {
-  target = undefined
   const field = event.composedPath()[0]
-  if (!isEditable(field)) return
+  clickedField = isEditable(field) ? field : undefined
+}
+
+function prepareInsertion() {
+  if (!clickedField) return undefined
+  const now = Date.now()
+  for (const [token, { expires }] of targets)
+    if (now > expires) targets.delete(token)
   // getRandomValues also works on HTTP pages.
   const token = crypto.getRandomValues(new Uint32Array(4)).join("-")
-  target = {
-    field,
-    token,
+  targets.set(token, {
+    field: clickedField,
     url: location.href,
-    expires: Date.now() + 10 * 60 * 1000
-  }
+    expires: now + 10 * 60 * 1000
+  })
+  return token
 }
 
 function insertAlias(token: unknown, value: unknown) {
-  if (!target || target.token !== token) return false
+  if (typeof token !== "string") return false
+  const target = targets.get(token)
+  if (!target) return false
   if (target.url !== location.href || Date.now() > target.expires) return false
   if (typeof value !== "string" || !value.includes("@")) return false
   const { field } = target
   if (!acceptsAlias(field, value)) return false
-  target = undefined
+  targets.delete(token)
   return fillField(field, value)
 }
 
@@ -79,7 +89,8 @@ chrome.runtime.onMessage.addListener(
     )
       return
     const { message, token, value } = request as Record<string, unknown>
-    if (message === "prepareInsertion") sendResponse({ token: target?.token })
+    if (message === "prepareInsertion")
+      sendResponse({ token: prepareInsertion() })
     if (message === "insertAlias")
       sendResponse({ inserted: insertAlias(token, value) })
   }

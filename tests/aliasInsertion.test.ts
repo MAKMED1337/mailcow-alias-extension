@@ -46,8 +46,16 @@ it("ignores other extensions and malformed aliases", () => {
   expect(field.value).toBe("")
 })
 
+it("keeps a pending target when another field is clicked", () => {
+  const first = selectField()
+  const second = selectField()
+  expect(message(second.request)).toEqual({ inserted: true })
+  expect(message(first.request)).toEqual({ inserted: true })
+  expect(first.field.value).toBe(first.request.value)
+  expect(second.field.value).toBe(second.request.value)
+})
+
 it.each<[string, (field: HTMLInputElement) => void]>([
-  ["another click", () => selectField()],
   ["removal", (field: HTMLInputElement) => field.remove()],
   ["navigation", () => history.replaceState({}, "", "/another")],
   [
