@@ -13,6 +13,7 @@ import {
   type CopyRequest,
   copyText
 } from "~clipboard"
+import { type RegistrationNames, fillRegistrationNames } from "~registration"
 
 export const config: PlasmoCSConfig = {
   matches: ["http://*/*", "https://*/*"],
@@ -52,6 +53,7 @@ interface AliasInsertion {
   message: "insertAlias"
   token: string
   value: string
+  names?: RegistrationNames
 }
 
 interface CodeInsertion {
@@ -86,12 +88,14 @@ function prepareInsertion(kind: FieldKind): string | undefined {
 }
 
 function isAliasInsertion(request: object): request is AliasInsertion {
-  const { message, token, value } = request as Partial<AliasInsertion>
+  const { message, token, value, names } = request as Partial<AliasInsertion>
   return (
     message === "insertAlias" &&
     typeof token === "string" &&
     typeof value === "string" &&
-    value.includes("@")
+    value.includes("@") &&
+    (names === undefined ||
+      (typeof names?.first === "string" && typeof names?.last === "string"))
   )
 }
 
@@ -115,6 +119,15 @@ function insertValue(token: string, kind: FieldKind, value: string): boolean {
   return fillField(field, value)
 }
 
+function insertAlias({ token, value, names }: AliasInsertion): boolean {
+  const field = targets.get(token)?.field
+  const inserted = insertValue(token, "alias", value)
+  if (inserted && field instanceof HTMLInputElement && names) {
+    fillRegistrationNames(field, names)
+  }
+  return inserted
+}
+
 document.addEventListener("contextmenu", captureField, true)
 
 chrome.runtime.onMessage.addListener(
@@ -132,9 +145,7 @@ chrome.runtime.onMessage.addListener(
       })
     if (message === "insertAlias")
       sendResponse({
-        inserted:
-          isAliasInsertion(request) &&
-          insertValue(request.token, "alias", request.value)
+        inserted: isAliasInsertion(request) && insertAlias(request)
       })
     if (message === "insertLoginCode")
       sendResponse({

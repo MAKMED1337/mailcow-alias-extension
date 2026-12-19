@@ -35,7 +35,11 @@ export function accepts(field: Field, kind: FieldKind, value: string): boolean {
   )
 }
 
-export function fillField(field: Field, value: string): boolean {
+export function fillField(
+  field: Field,
+  value: string,
+  { focus = true } = {}
+): boolean {
   // Bypass framework value trackers so they observe the input event.
   const prototype =
     field instanceof HTMLInputElement
@@ -46,6 +50,6 @@ export function fillField(field: Field, value: string): boolean {
   setter.call(field, value)
   field.dispatchEvent(new Event("input", { bubbles: true }))
   field.dispatchEvent(new Event("change", { bubbles: true }))
-  field.focus()
+  if (focus) field.focus()
   return field.value === value
 }

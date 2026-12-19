@@ -222,3 +222,27 @@ export async function deleteAlias(
 
   requireMutationSuccess(data, "Failed to delete alias")
 }
+
+export async function fetchMailboxNames(host: string, username: string) {
+  const data = await mailcowJson(
+    host,
+    "/api/v1/get/mailbox/" + encodeURIComponent(username)
+  )
+  const account = v.safeParse(
+    v.object({ username: v.string(), name: v.string() }),
+    data
+  )
+  if (
+    !account.success ||
+    account.output.username.toLowerCase() !== username.toLowerCase()
+  )
+    return
+  const display = account.output.name.trim()
+  if (!display || display.includes("@")) return
+  const parts = display.split(/\s*,\s*/)
+  if (parts.length === 2 && parts.every(Boolean))
+    return { first: parts[1], last: parts[0] }
+  if (parts.length !== 1) return
+  const [first, ...rest] = display.split(/\s+/)
+  if (rest.length) return { first, last: rest.join(" ") }
+}
