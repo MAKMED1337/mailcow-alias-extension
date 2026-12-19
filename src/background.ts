@@ -56,6 +56,30 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   }
 })
 
+function prepareInsertion(
+  tabId: number,
+  frameId: number
+): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    try {
+      chrome.tabs.sendMessage(
+        tabId,
+        { message: "prepareInsertion" },
+        { frameId },
+        (response?: { token?: string }) => {
+          resolve(
+            !chrome.runtime.lastError && typeof response?.token === "string"
+              ? response.token
+              : undefined
+          )
+        }
+      )
+    } catch {
+      resolve(undefined)
+    }
+  })
+}
+
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== "generateAlias" || tab?.id === undefined) return
   const hostname = getWebsiteHostname(tab.url)
@@ -68,10 +92,25 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       return
     }
     settings = requireSettings(settings)
+    const frameId = info.frameId ?? 0
+    const token = info.editable
+      ? await prepareInsertion(tab.id, frameId)
+      : undefined
     const alias = await generateAlias(
       settings.host,
       buildWebsiteAliasOptions(settings, hostname)
     )
+    if (token) {
+      const tabId = tab.id
+      browserAction(() =>
+        chrome.tabs.sendMessage(
+          tabId,
+          { message: "insertAlias", token, value: alias.address },
+          { frameId },
+          reportBrowserError
+        )
+      )
+    }
     const copyFailed = () =>
       notify(
         "mailcow-alias-copy-error",
