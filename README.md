@@ -20,6 +20,18 @@ Settings are saved locally in your browser and preserved when the extension upda
 
 Mailcow requests run only when you use the extension, with no periodic connection checks. Errors appear in the popup or configuration page; failed context-menu alias creation or copying shows a browser notification.
 
+## Login codes with SOGo
+
+Sign in to SOGo webmail using the same mailbox as your Mailcow session. Right-click a login code field and select **Find login code**. Choose the site's alias (automatically selected when there is one exact hostname match), click **Search SOGo**, then **Fill code** or **Copy code**. The popup also has a **Find login code** button for manual recipient searches.
+
+Lookup uses SOGo at `/SOGo/` on the configured Mailcow host and its primary account's inbox. It searches up to 20 newest messages dated today or yesterday, verifies the complete recipient address, and shows likely numeric or uppercase alphanumeric codes with the sender and message time. Review the results: extraction is heuristic, codes can expire, and messages in other folders or magic login links are not supported. **Fetching message content can mark those messages as read in SOGo.**
+
+Codes are fetched only when you click Search and are kept in memory while the picker is open. Only the code you select for filling is sent to the original field. The extension never submits the login form. If the field was removed, the page changed, or the field expects individual digits, use Copy code and paste manually. Insertion expires after ten minutes; right-click again to select a new field.
+
+The extension uses browser session cookies and reads SOGo's `XSRF-TOKEN` cookie to authenticate requests; it does not store mailbox passwords or session tokens. This requires the browser's `cookies` permission, and Firefox declares access to personal communications. If the SOGo session expires, use the sign-in link in the picker and search again. Mailcow's management session must also be active to identify your mailbox.
+
+The request formats follow SOGo's `UIxMailListActions` (`view`, `headers`) and `UIxMailActions` (`viewplain`) implementations. SOGo versions or installations using a different webmail path may require adjustments.
+
 ## Build Requirements
 
 - NodeJS 22.x or later

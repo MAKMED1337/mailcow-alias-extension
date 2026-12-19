@@ -2,8 +2,9 @@ import type { PlasmoCSConfig } from "plasmo"
 
 import {
   type Field,
-  acceptsAlias,
-  canHoldAlias,
+  type FieldKind,
+  accepts,
+  canHold,
   fillField,
   isEditable
 } from "~aliasField"
@@ -53,6 +54,12 @@ interface AliasInsertion {
   value: string
 }
 
+interface CodeInsertion {
+  message: "insertLoginCode"
+  token: string
+  code: string
+}
+
 // Menu clicks do not say which element opened the menu, so keep the last one.
 let clickedField: Field | undefined
 // Each menu action keeps its own target, so a later click cannot replace it.
@@ -63,8 +70,8 @@ function captureField(event: MouseEvent): void {
   clickedField = isEditable(field) ? field : undefined
 }
 
-function prepareInsertion(): string | undefined {
-  if (!clickedField || !canHoldAlias(clickedField)) return undefined
+function prepareInsertion(kind: FieldKind): string | undefined {
+  if (!clickedField || !canHold(clickedField, kind)) return undefined
   const now = Date.now()
   for (const [token, { expires }] of targets)
     if (now > expires) targets.delete(token)
@@ -88,12 +95,22 @@ function isAliasInsertion(request: object): request is AliasInsertion {
   )
 }
 
-function insertAlias({ token, value }: AliasInsertion): boolean {
+function isCodeInsertion(request: object): request is CodeInsertion {
+  const { message, token, code } = request as Partial<CodeInsertion>
+  return (
+    message === "insertLoginCode" &&
+    typeof token === "string" &&
+    typeof code === "string" &&
+    /^[A-Z0-9]{4,10}$/.test(code)
+  )
+}
+
+function insertValue(token: string, kind: FieldKind, value: string): boolean {
   const target = targets.get(token)
   if (!target) return false
   if (target.url !== location.href || Date.now() > target.expires) return false
   const { field } = target
-  if (!acceptsAlias(field, value)) return false
+  if (!accepts(field, kind, value)) return false
   targets.delete(token)
   return fillField(field, value)
 }
@@ -108,12 +125,22 @@ chrome.runtime.onMessage.addListener(
       typeof request !== "object"
     )
       return
-    const { message } = request as { message?: unknown }
+    const { message, kind } = request as { message?: unknown; kind?: unknown }
     if (message === "prepareInsertion")
-      sendResponse({ token: prepareInsertion() })
+      sendResponse({
+        token: prepareInsertion(kind === "code" ? "code" : "alias")
+      })
     if (message === "insertAlias")
       sendResponse({
-        inserted: isAliasInsertion(request) && insertAlias(request)
+        inserted:
+          isAliasInsertion(request) &&
+          insertValue(request.token, "alias", request.value)
+      })
+    if (message === "insertLoginCode")
+      sendResponse({
+        inserted:
+          isCodeInsertion(request) &&
+          insertValue(request.token, "code", request.code)
       })
   }
 )

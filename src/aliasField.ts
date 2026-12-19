@@ -9,22 +9,29 @@ export function isEditable(element: EventTarget): element is Field {
   )
 }
 
-// Checks that do not need the address, so they can run before it is generated.
-export function canHoldAlias(field: Field): boolean {
+const fieldTypes = {
+  alias: ["text", "email", "search"],
+  code: ["text", "tel", "number", "password"]
+}
+
+export type FieldKind = keyof typeof fieldTypes
+
+// Checks that do not need the value, so they can run before it is generated.
+export function canHold(field: Field, kind: FieldKind): boolean {
   return (
     isEditable(field) &&
     field.isConnected &&
     (field instanceof HTMLTextAreaElement ||
-      ["text", "email", "search"].includes(field.type))
+      fieldTypes[kind].includes(field.type))
   )
 }
 
-export function acceptsAlias(field: Field, address: string): boolean {
-  if (!canHoldAlias(field)) return false
+export function accepts(field: Field, kind: FieldKind, value: string): boolean {
+  if (!canHold(field, kind)) return false
   return (
     !field.hasAttribute("maxlength") ||
     field.maxLength < 0 ||
-    address.length <= field.maxLength
+    value.length <= field.maxLength
   )
 }
 
